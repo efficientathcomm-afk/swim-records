@@ -7346,338 +7346,469 @@ export default function App() {
 
                     <div className="flex flex-wrap items-center gap-2">
                       <button
-                        onClick={() => handleStageHistoryText(pasteSheetText)}
-                        disabled={!pasteSheetText.trim()}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-white transition cursor-pointer"
+                        type="button"
+                        onClick={() => setShowDbDuplicateScanner((prev) => !prev)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                          showDbDuplicateScanner
+                            ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                            : duplicateDbClusters.length > 0
+                            ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                            : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
+                        }`}
                       >
-                        <SlidersHorizontal className="w-3.5 h-3.5" />
-                        Stage & Reconcile Rows
+                        <AlertCircle className="w-3.5 h-3.5" />
+                        <span>
+                          {showDbDuplicateScanner
+                            ? 'Hide Duplicate Scanner'
+                            : `Find Duplicates (${duplicateDbClusters.length})`}
+                        </span>
                       </button>
-                      {stagedHistoryRows.length > 0 && (
+                      {selectedDbIds.size > 0 && (
                         <button
-                          onClick={() => setStagedHistoryRows([])}
-                          className="px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                          type="button"
+                          onClick={() => setPendingDbDeleteIds(Array.from(selectedDbIds))}
+                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-500 text-white cursor-pointer"
                         >
-                          Clear Staging
+                          Delete Selected ({selectedDbIds.size})
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={handleExportMasterCsv}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5 text-cyan-400" />
+                        Export CSV
+                      </button>
                     </div>
                   </div>
 
-                  {/* Unmatched Master List Reconciliation Panel */}
-                  {(stagingUnmatched.athletes.length > 0 ||
-                    stagingUnmatched.competitions.length > 0 ||
-                    stagingUnmatched.events.length > 0) && (
-                    <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-4">
+                  {/* Duplicate & Conflict Scanner Panel */}
+                  {showDbDuplicateScanner && (
+                    <div className="bg-amber-50/75 border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <h3 className="text-sm font-extrabold text-amber-950 flex items-center gap-1.5">
-                            <Link2 className="w-4 h-4 text-amber-700" />
-                            Master List Reconciliation ({stagingUnmatched.athletes.length} Athletes,{' '}
-                            {stagingUnmatched.competitions.length} Competitions,{' '}
-                            {stagingUnmatched.events.length} Events)
+                            <AlertCircle className="w-4 h-4 text-amber-700" />
+                            Duplicate &amp; Near-Match Cleanup ({duplicateDbClusters.length} Cluster
+                            {duplicateDbClusters.length === 1 ? '' : 's'})
                           </h3>
                           <p className="text-xs text-amber-800 mt-0.5">
-                            Map incoming names to existing Master List records as aliases or add them
-                            as new canonical entries.
+                            Groups swims sharing the same athlete, event, and time within ±2 days
+                            (catching re-imports, multi-day date shifts, or competition aliases).
                           </p>
                         </div>
+
+                        {duplicateDbClusters.some((c) => c.isExactDuplicate) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const extraIds = [];
+                              duplicateDbClusters.forEach((c) => {
+                                if (c.isExactDuplicate && c.records.length > 1) {
+                                  c.records.slice(1).forEach((r) => extraIds.push(r.id));
+                                }
+                              });
+                              if (extraIds.length > 0) setPendingDbDeleteIds(extraIds);
+                            }}
+                            className="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-amber-700 hover:bg-amber-600 text-white shadow-2xs transition cursor-pointer"
+                          >
+                            Stage Exact Duplicate Removals (
+                            {duplicateDbClusters.reduce(
+                              (acc, c) =>
+                                acc + (c.isExactDuplicate ? Math.max(0, c.records.length - 1) : 0),
+                              0
+                            )}
+                            )
+                          </button>
+                        )}
+                      </div>
+
+                      {duplicateDbClusters.length === 0 ? (
+                        <div className="bg-white border border-amber-200/80 rounded-xl p-6 text-center text-xs text-emerald-800 font-semibold flex items-center justify-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          <span>
+                            No duplicate or conflicting time clusters found in your database!
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="space-y-3 max-h-[440px] overflow-y-auto pr-1">
+                          {duplicateDbClusters.map((cluster) => (
+                            <div
+                              key={cluster.id}
+                              className="bg-white border border-amber-200 rounded-xl overflow-hidden shadow-2xs"
+                            >
+                              <div className="px-4 py-2.5 bg-amber-100/70 border-b border-amber-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-extrabold text-slate-900">
+                                    {cluster.swimmerName}
+                                  </span>
+                                  <span className="text-slate-600">• {cluster.eventLabel}</span>
+                                  <span className="font-mono font-extrabold text-cyan-900">
+                                    ({cluster.time})
+                                  </span>
+                                </div>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
+                                    cluster.isExactDuplicate
+                                      ? 'bg-rose-100 text-rose-800 border border-rose-300'
+                                      : 'bg-amber-200 text-amber-950'
+                                  }`}
+                                >
+                                  {cluster.isExactDuplicate
+                                    ? `Exact Duplicate (${cluster.records.length}×)`
+                                    : `Near-Match Conflict (${cluster.records.length}×)`}
+                                </span>
+                              </div>
+
+                              <div className="divide-y divide-slate-100">
+                                {cluster.records.map((rec) => {
+                                  const placeUp = String(rec.place || '').toUpperCase();
+                                  const typeBadge =
+                                    rec.swimType === 'RELAY_LEADOFF' || placeUp === 'R'
+                                      ? 'Relay Lead-Off (R)'
+                                      : rec.swimType === 'INTERMEDIATE_SPLIT' || placeUp === 'S'
+                                      ? 'Split (S)'
+                                      : rec.swimType === 'RELAY_WIN'
+                                      ? 'Relay Win'
+                                      : rec.swimType === 'RELAY_TEAM'
+                                      ? 'Relay Result'
+                                      : 'Official';
+
+                                  return (
+                                    <div
+                                      key={rec.id}
+                                      className="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs hover:bg-slate-50"
+                                    >
+                                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                        <span className="font-mono font-bold text-slate-800">
+                                          {formatDisplayDateMDY(rec.date)}
+                                        </span>
+                                        <span className="font-semibold text-slate-700">
+                                          {rec.competition || '—'}
+                                        </span>
+                                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">
+                                          {rec.round || 'Finals'}
+                                        </span>
+                                        {rec.place && (
+                                          <span className="px-2 py-0.5 rounded bg-cyan-50 text-cyan-800 font-bold text-[10px]">
+                                            Place: #{rec.place}
+                                          </span>
+                                        )}
+                                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-bold text-[10px]">
+                                          {typeBadge}
+                                        </span>
+                                        {rec.classYear && (
+                                          <span className="text-[11px] text-slate-500">
+                                            Class: {rec.classYear}
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      <div className="flex items-center gap-2 shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const others = cluster.records
+                                              .filter((r) => r.id !== rec.id)
+                                              .map((r) => r.id);
+                                            if (others.length > 0) {
+                                              handleDeleteDbRecords(others);
+                                            }
+                                          }}
+                                          className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer"
+                                        >
+                                          Keep Only This
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteDbRecords([rec.id])}
+                                          className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition cursor-pointer"
+                                        >
+                                          Delete
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {pendingDbDeleteIds && pendingDbDeleteIds.length > 0 && (
+                    <div className="bg-red-50 border border-red-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                      <span className="font-bold text-red-900">
+                        Permanently delete {pendingDbDeleteIds.length} record
+                        {pendingDbDeleteIds.length === 1 ? '' : 's'} from the database?
+                      </span>
+                      <div className="flex gap-2">
                         <button
-                          onClick={handleApplyReconciliations}
-                          className="px-4 py-2 rounded-xl text-xs font-extrabold bg-amber-600 hover:bg-amber-500 text-white shadow-sm transition cursor-pointer"
+                          type="button"
+                          onClick={() => handleDeleteDbRecords(pendingDbDeleteIds)}
+                          className="px-3 py-1.5 rounded-lg font-bold bg-red-600 text-white cursor-pointer"
                         >
-                          Apply Reconciliations
+                          Confirm Delete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPendingDbDeleteIds(null)}
+                          className="px-3 py-1.5 rounded-lg font-semibold bg-white border border-slate-200 cursor-pointer"
+                        >
+                          Cancel
                         </button>
                       </div>
-
-                      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                        {stagingUnmatched.athletes.length > 0 && (
-                          <div className="bg-white rounded-xl border border-amber-200 p-3.5 space-y-2.5">
-                            <div className="text-xs font-bold uppercase text-slate-600">
-                              Unmatched Athletes
-                            </div>
-                            {stagingUnmatched.athletes.map((item) => {
-                              const selKey = `ath:${normalizeSwimmerKey(item.rawName)}`;
-                              return (
-                                <div key={selKey} className="space-y-1 text-xs">
-                                  <div className="font-bold text-slate-900">
-                                    {item.rawName}{' '}
-                                    <span className="text-slate-400 font-normal">
-                                      ({item.count} rows)
-                                    </span>
-                                  </div>
-                                  <select
-                                    value={reconcileSelections[selKey] || '__NEW__'}
-                                    onChange={(e) =>
-                                      setReconcileSelections((prev) => ({
-                                        ...prev,
-                                        [selKey]: e.target.value,
-                                      }))
-                                    }
-                                    className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs"
-                                  >
-                                    <option value="__NEW__">
-                                      + Add &quot;{item.rawName}&quot; as New ({item.inferredGender})
-                                    </option>
-                                    {masterRoster
-                                      .slice()
-                                      .sort((a, b) =>
-                                        compareByLastName(a.canonicalName, b.canonicalName)
-                                      )
-                                      .map((ath) => (
-                                        <option key={ath.id} value={ath.id}>
-                                          Alias → {ath.canonicalName} ({ath.gender})
-                                        </option>
-                                      ))}
-                                  </select>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        {stagingUnmatched.competitions.length > 0 && (
-                          <div className="bg-white rounded-xl border border-amber-200 p-3.5 space-y-2.5">
-                            <div className="text-xs font-bold uppercase text-slate-600">
-                              Unmatched Competitions (Name + Date)
-                            </div>
-                            {stagingUnmatched.competitions.map((item) => {
-                              const selKey = `comp:${normalizeCompKey(item.rawName)}|${item.sampleDate}`;
-                              return (
-                                <div key={selKey} className="space-y-1 text-xs">
-                                  <div className="font-bold text-slate-900">
-                                    {item.rawName}{' '}
-                                    <span className="font-mono text-cyan-700">
-                                      [{item.sampleDate || 'No Date'}]
-                                    </span>
-                                  </div>
-                                  <select
-                                    value={reconcileSelections[selKey] || '__NEW__'}
-                                    onChange={(e) =>
-                                      setReconcileSelections((prev) => ({
-                                        ...prev,
-                                        [selKey]: e.target.value,
-                                      }))
-                                    }
-                                    className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs"
-                                  >
-                                    <option value="__NEW__">
-                                      + Add &quot;{item.rawName}&quot; ({item.sampleDate || 'Any Date'})
-                                    </option>
-                                    {masterCompetitions.map((c) => (
-                                      <option key={c.id} value={c.id}>
-                                        Alias → {c.canonicalName} ({c.date || 'Any Date'})
-                                      </option>
-                                    ))}
-                                  </select>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        {stagingUnmatched.events.length > 0 && (
-                          <div className="bg-white rounded-xl border border-amber-200 p-3.5 space-y-2.5">
-                            <div className="text-xs font-bold uppercase text-slate-600">
-                              Unmatched Events
-                            </div>
-                            {stagingUnmatched.events.map((item) => {
-                              const selKey = `ev:${item.rawEvent.toLowerCase()}|${item.genderHint}`;
-                              return (
-                                <div key={selKey} className="space-y-1 text-xs">
-                                  <div className="font-bold text-slate-900">
-                                    {item.rawEvent}{' '}
-                                    {item.genderHint ? `(${item.genderHint})` : ''}
-                                  </div>
-                                  <select
-                                    value={reconcileSelections[selKey] || ''}
-                                    onChange={(e) =>
-                                      setReconcileSelections((prev) => ({
-                                        ...prev,
-                                        [selKey]: e.target.value,
-                                      }))
-                                    }
-                                    className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs"
-                                  >
-                                    <option value="">-- Select Canonical Event --</option>
-                                    {masterEvents.map((ev) => (
-                                      <option key={ev.id} value={ev.id}>
-                                        {ev.canonicalName}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
                     </div>
                   )}
 
-                  {/* Staged Preview Table */}
-                  {stagedHistoryRows.length > 0 && (
-                    <div className="space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="text-xs font-bold text-slate-700">
-                          Staged Rows ({stagedHistoryRows.filter((r) => r.selected).length} of{' '}
-                          {stagedHistoryRows.length} selected)
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            onClick={() => handleCommitStagedRows('append')}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition cursor-pointer"
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-900 text-white font-bold uppercase text-[10px]">
+                        <tr>
+                          <th className="py-2.5 px-3 w-9">
+                            <input
+                              type="checkbox"
+                              checked={
+                                paginatedDbRecords.length > 0 &&
+                                paginatedDbRecords.every((r) => selectedDbIds.has(r.id))
+                              }
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setSelectedDbIds((prev) => {
+                                  const next = new Set(prev);
+                                  paginatedDbRecords.forEach((r) => {
+                                    if (checked) next.add(r.id);
+                                    else next.delete(r.id);
+                                  });
+                                  return next;
+                                });
+                              }}
+                            />
+                          </th>
+                          <th
+                            onClick={() => handleDbSort('swimmerName')}
+                            className="py-2.5 px-3 cursor-pointer hover:text-cyan-300"
                           >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            Append Selected to Database
-                          </button>
-                          <button
-                            onClick={() => handleCommitStagedRows('replace')}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white transition cursor-pointer"
+                            Athlete
+                          </th>
+                          <th
+                            onClick={() => handleDbSort('eventLabel')}
+                            className="py-2.5 px-3 cursor-pointer hover:text-cyan-300"
                           >
-                            Replace Entire Database
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="overflow-x-auto border border-slate-200 rounded-xl max-h-[420px]">
-                        <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-100 text-slate-600 font-bold uppercase text-[10px] sticky top-0">
-                            <tr>
-                              <th className="py-2.5 px-3 w-10">
-                                <input
-                                  type="checkbox"
-                                  checked={
-                                    stagedHistoryRows.length > 0 &&
-                                    stagedHistoryRows.every((r) => r.selected)
-                                  }
-                                  onChange={(e) =>
-                                    setStagedHistoryRows((prev) =>
-                                      prev.map((r) => ({ ...r, selected: e.target.checked }))
-                                    )
-                                  }
-                                />
-                              </th>
-                              <th className="py-2.5 px-3">Athlete</th>
-                              <th className="py-2.5 px-3">Event</th>
-                              <th className="py-2.5 px-3">Time</th>
-                              <th className="py-2.5 px-3">Competition</th>
-                              <th className="py-2.5 px-3">Date</th>
-                              <th className="py-2.5 px-3">Classification</th>
-                              <th className="py-2.5 px-3">Status</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {stagedHistoryRows.map((row) => (
-                              <tr
-                                key={row.id}
-                                className={row.isDuplicate ? 'bg-slate-50/70 text-slate-400' : ''}
-                              >
+                            Event
+                          </th>
+                          <th
+                            onClick={() => handleDbSort('time')}
+                            className="py-2.5 px-3 cursor-pointer hover:text-cyan-300"
+                          >
+                            Time
+                          </th>
+                          <th
+                            onClick={() => handleDbSort('competition')}
+                            className="py-2.5 px-3 cursor-pointer hover:text-cyan-300"
+                          >
+                            Competition
+                          </th>
+                          <th
+                            onClick={() => handleDbSort('date')}
+                            className="py-2.5 px-3 cursor-pointer hover:text-cyan-300"
+                          >
+                            Date
+                          </th>
+                          <th className="py-2.5 px-3 text-center">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {paginatedDbRecords.map((rec) => {
+                          const isEditing = editingDbRowId === rec.id;
+                          if (isEditing) {
+                            return (
+                              <tr key={rec.id} className="bg-cyan-50/70">
+                                <td className="py-2 px-3" />
                                 <td className="py-2 px-3">
                                   <input
-                                    type="checkbox"
-                                    checked={row.selected}
+                                    type="text"
+                                    value={editDbDraft.swimmerName}
                                     onChange={(e) =>
-                                      setStagedHistoryRows((prev) =>
-                                        prev.map((item) =>
-                                          item.id === row.id
-                                            ? { ...item, selected: e.target.checked }
-                                            : item
-                                        )
-                                      )
+                                      setEditDbDraft((p) => ({
+                                        ...p,
+                                        swimmerName: e.target.value,
+                                      }))
                                     }
+                                    className="w-full px-2 py-1 text-xs font-bold bg-white border border-cyan-300 rounded"
                                   />
                                 </td>
-                                <td className="py-2 px-3 font-semibold text-slate-800">
-                                  <div>{row.swimmerName}</div>
-                                  {row.classYear && (
-                                    <span className="text-[10px] text-slate-500 font-normal">
-                                      Class: {row.classYear}
-                                    </span>
-                                  )}
-                                </td>
-                                <td className="py-2 px-3">{row.eventLabel}</td>
-                                <td className="py-2 px-3 font-mono font-bold">
-                                  {row.time}
-                                  {row.place && (
-                                    <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-[10px] text-slate-600">
-                                      #{row.place}
-                                    </span>
-                                  )}
+                                <td className="py-2 px-3">
+                                  <input
+                                    type="text"
+                                    value={editDbDraft.eventLabel}
+                                    onChange={(e) =>
+                                      setEditDbDraft((p) => ({
+                                        ...p,
+                                        eventLabel: e.target.value,
+                                      }))
+                                    }
+                                    className="w-full px-2 py-1 text-xs bg-white border border-cyan-300 rounded"
+                                  />
                                 </td>
                                 <td className="py-2 px-3">
-                                  {row.competition || '—'}
-                                  {row.round === 'Prelims' && (
-                                    <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
-                                      Prelims (SF)
-                                    </span>
-                                  )}
-                                  {row.round === 'Time Trial' && (
-                                    <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">
-                                      Time Trial (TT)
-                                    </span>
-                                  )}
+                                  <input
+                                    type="text"
+                                    value={editDbDraft.time}
+                                    onChange={(e) =>
+                                      setEditDbDraft((p) => ({ ...p, time: e.target.value }))
+                                    }
+                                    className="w-24 px-2 py-1 text-xs font-mono font-bold bg-white border border-cyan-300 rounded"
+                                  />
                                 </td>
-                                <td className="py-2 px-3 font-mono text-[11px]">{row.date || '—'}</td>
                                 <td className="py-2 px-3">
-                                  {row.swimType === 'RELAY_TEAM' ? (
-                                    <span className="px-2 py-1 rounded bg-purple-100 text-purple-800 text-[11px] font-bold">
-                                      Relay Lineup (4 Legs)
-                                    </span>
-                                  ) : (
-                                    <select
-                                      value={row.swimType}
-                                      onChange={(e) => {
-                                        const val = e.target.value;
-                                        setStagedHistoryRows((prev) =>
-                                          prev.map((item) =>
-                                            item.id === row.id
-                                              ? {
-                                                  ...item,
-                                                  swimType: val,
-                                                  place:
-                                                    val === 'RELAY_LEADOFF'
-                                                      ? 'R'
-                                                      : val === 'INTERMEDIATE_SPLIT'
-                                                      ? 'S'
-                                                      : item.place === 'R' || item.place === 'S'
-                                                      ? ''
-                                                      : item.place,
-                                                }
-                                              : item
-                                          )
-                                        );
-                                      }}
-                                      className="px-2 py-1 bg-white border border-slate-200 rounded text-[11px]"
+                                  <input
+                                    type="text"
+                                    value={editDbDraft.competition}
+                                    onChange={(e) =>
+                                      setEditDbDraft((p) => ({
+                                        ...p,
+                                        competition: e.target.value,
+                                      }))
+                                    }
+                                    className="w-full px-2 py-1 text-xs bg-white border border-cyan-300 rounded"
+                                  />
+                                </td>
+                                <td className="py-2 px-3">
+                                  <input
+                                    type="date"
+                                    value={editDbDraft.date}
+                                    onChange={(e) =>
+                                      setEditDbDraft((p) => ({ ...p, date: e.target.value }))
+                                    }
+                                    className="px-2 py-1 text-xs font-mono bg-white border border-cyan-300 rounded"
+                                  />
+                                </td>
+                                <td className="py-2 px-3 text-center">
+                                  <div className="inline-flex gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSaveDbRecordEdit(rec)}
+                                      className="px-2 py-1 rounded text-[11px] font-bold bg-emerald-600 text-white cursor-pointer"
                                     >
-                                      <option value="OFFICIAL">Official Individual</option>
-                                      <option value="RELAY_LEADOFF">Relay Lead-Off (R)</option>
-                                      <option value="INTERMEDIATE_SPLIT">
-                                        Intermediate Split (S)
-                                      </option>
-                                    </select>
-                                  )}
-                                </td>
-                                <td className="py-2 px-3">
-                                  {row.isDuplicate ? (
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600">
-                                      Already in DB
-                                    </span>
-                                  ) : (
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                                      Ready
-                                    </span>
-                                  )}
+                                      Save
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingDbRowId(null)}
+                                      className="px-2 py-1 rounded text-[11px] bg-white border border-slate-200 cursor-pointer"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
                                 </td>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                            );
+                          }
+                          return (
+                            <tr key={rec.id} className="hover:bg-slate-50">
+                              <td className="py-2 px-3">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedDbIds.has(rec.id)}
+                                  onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    setSelectedDbIds((prev) => {
+                                      const next = new Set(prev);
+                                      if (checked) next.add(rec.id);
+                                      else next.delete(rec.id);
+                                      return next;
+                                    });
+                                  }}
+                                />
+                              </td>
+                              <td className="py-2 px-3 font-bold text-slate-900">
+                                {rec.swimmerName}
+                                {rec.classYear ? ` (${rec.classYear})` : ''}
+                              </td>
+                              <td className="py-2 px-3">{rec.eventLabel}</td>
+                              <td className="py-2 px-3 font-mono font-bold text-cyan-800">
+                                {rec.time}
+                                {rec.place ? ` (#${rec.place})` : ''}
+                              </td>
+                              <td className="py-2 px-3 text-slate-600">
+                                {rec.competition || '—'}
+                              </td>
+                              <td className="py-2 px-3 font-mono text-slate-500">
+                                {formatDisplayDateMDY(rec.date)}
+                              </td>
+                              <td className="py-2 px-3 text-center">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingDbRowId(rec.id);
+                                      setEditDbDraft({
+                                        swimmerName: rec.swimmerName || '',
+                                        classYear: rec.classYear || '',
+                                        eventLabel: rec.eventLabel || '',
+                                        time: rec.time || '',
+                                        competition: rec.competition || '',
+                                        date: normalizeDateIso(rec.date || ''),
+                                      });
+                                    }}
+                                    className="px-2 py-0.5 rounded text-[11px] font-bold text-cyan-700 hover:bg-cyan-50 border border-cyan-200 cursor-pointer"
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setPendingDbDeleteIds([rec.id])}
+                                    className="text-slate-400 hover:text-red-600 p-1 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Pagination Footer */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                    <span>
+                      Showing {(safeDbPage - 1) * dbPageSize + 1}–
+                      {Math.min(safeDbPage * dbPageSize, filteredSortedDbRecords.length)} of{' '}
+                      {filteredSortedDbRecords.length} records
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={safeDbPage <= 1}
+                        onClick={() => setDbPage((p) => Math.max(1, p - 1))}
+                        className="px-2.5 py-1 rounded border border-slate-200 disabled:opacity-40 cursor-pointer"
+                      >
+                        Prev
+                      </button>
+                      <span className="font-bold">
+                        Page {safeDbPage} / {dbTotalPages}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={safeDbPage >= dbTotalPages}
+                        onClick={() => setDbPage((p) => Math.min(dbTotalPages, p + 1))}
+                        className="px-2.5 py-1 rounded border border-slate-200 disabled:opacity-40 cursor-pointer"
+                      >
+                        Next
+                      </button>
                     </div>
-                  )}
+                  </div>
                 </div>
               )}
+            </div>
+          </div>
+        )}
 
               {/* SUB-TAB B: MASTER ROSTER */}
               {historySubTab === 'roster' && (
