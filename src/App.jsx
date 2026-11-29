@@ -7806,9 +7806,6 @@ export default function App() {
                   </div>
                 </div>
               )}
-            </div>
-          </div>
-        )}
 
               {/* SUB-TAB B: MASTER ROSTER */}
               {historySubTab === 'roster' && (
