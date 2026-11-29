@@ -10467,12 +10467,6 @@ export default function App() {
                       </div>
                     </>
                   )}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
         
         {/* ==================================================================== */}
         {/* SECTION 2: PROGRAM RECORD BOOK & ALL-TIME TOP-10                     */}
