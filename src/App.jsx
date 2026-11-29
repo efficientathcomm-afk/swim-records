@@ -11341,434 +11341,397 @@ export default function App() {
               )}
 
               {/* SUB-TAB 4: SWIMCLOUD OPPONENT SCOUT */}
-              {inMeetSubTab === 'scout' && (
-                <div className="p-5 sm:p-6 space-y-5">
-                  {/* Top Bar: Create New Opponent Profile */}
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-4 items-end">
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                        Opponent Team Name
-                      </label>
-                      <input
-                        type="text"
-                        value={newScoutTeamName}
-                        onChange={(e) => setNewScoutTeamName(e.target.value)}
-                        placeholder="e.g., Franklin & Marshall"
-                        className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                        Swimcloud Team URL, Embed, or ID
-                      </label>
-                      <input
-                        type="text"
-                        value={newScoutSwimcloudInput}
-                        onChange={(e) => setNewScoutSwimcloudInput(e.target.value)}
-                        placeholder="e.g., swimcloud.com/team/123"
-                        className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                        Team Accent Color
-                      </label>
-                      <input
-                        type="color"
-                        value={newScoutColor}
-                        onChange={(e) => setNewScoutColor(e.target.value)}
-                        className="w-full h-9 p-1 bg-white border border-slate-200 rounded-lg cursor-pointer"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const cleanName = newScoutTeamName.trim();
-                        if (!cleanName) return;
-                        const scId = extractSwimcloudTeamId(newScoutSwimcloudInput);
-                        const id = `scout-${Date.now()}`;
-                        const created = {
-                          id,
-                          teamName: cleanName,
-                          swimcloudTeamId: scId,
-                          color: newScoutColor,
-                          entries: [],
-                        };
-                        persistOpponentScout(created);
-                        setSelectedScoutId(id);
-                        setNewScoutTeamName('');
-                        setNewScoutSwimcloudInput('');
-                      }}
-                      className="px-4 py-2 rounded-lg text-xs font-extrabold bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer"
-                    >
-                      + Create Opponent Profile
-                    </button>
-                  </div>
+              {inMeetSubTab === 'scout' && (() => {
+                const activeScout =
+                  opponentScouts.find((s) => s.id === selectedScoutId) || opponentScouts[0] || null;
+                const scGenderCode = scoutGenderView === 'Men' ? 'M' : 'F';
+                const embedSrc = activeScout?.swimcloudTeamId
+                  ? `https://www.swimcloud.com/times/iframe/?gender=${scGenderCode}&team=${activeScout.swimcloudTeamId}&hide_gender=1`
+                  : '';
 
-                  {opponentScouts.length === 0 ? (
-                    <div className="text-center py-10 text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
-                      Create an opponent scouting profile above (optionally including their
-                      Swimcloud Team URL or ID) to import Top Times and compare head-to-head against
-                      Gettysburg College.
-                    </div>
-                  ) : (
-                    (() => {
-                      const activeScout =
-                        opponentScouts.find((s) => s.id === selectedScoutId) || opponentScouts[0];
-                      const dualEvents = getScoutDualEvents();
-                      const seasonStart = getCurrentSeasonStart();
-                      const activeRoster = masterRoster.filter(
-                        (a) => a.isActive && a.gender === scoutGenderView
-                      );
+                const dualEventList = getScoutDualEvents();
+                const allBaseEvents = Array.from(
+                  new Set(CANONICAL_EVENTS.map((ev) => ev.replace(/^(Women|Men)\s+/i, '')))
+                );
 
-                      // Build head-to-head event comparisons for the selected gender & meet format
-                      const eventMatchups = dualEvents.map((baseEv, idx) => {
-                        const fullEvLabel = `${scoutGenderView} ${baseEv}`;
-                        const evKey = fullEvLabel.toLowerCase();
-                        const isRelay = baseEv.toLowerCase().includes('relay');
+                const seasonStart = getCurrentSeasonStart();
+                const activeOurRoster = masterRoster.filter(
+                  (a) => a.isActive && a.gender === scoutGenderView
+                );
 
-                        let ourBestList = [];
-                        if (!isRelay) {
-                          const bestMap = new Map();
-                          activeRoster.forEach((ath) => {
-                            const swKey = normalizeSwimmerKey(ath.canonicalName);
-                            const marks = historicalRecords.filter((r) => {
-                              if (r.isOfficial === false || r.eventKey !== evKey) return false;
-                              const m = resolveMasterAthlete(r.swimmerName);
-                              const k = normalizeSwimmerKey(m ? m.canonicalName : r.swimmerName);
-                              if (k !== swKey) return false;
-                              if (scoutOurBasis === 'SB') {
-                                return Boolean(r.dateObj && r.dateObj >= seasonStart);
+                return (
+                  <div className="p-5 sm:p-6 space-y-6">
+                    {/* Top Bar: Select Saved Opponent OR Create New Opponent Profile */}
+                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-200 pb-3.5">
+                        <div>
+                          <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                            Swimcloud Opponent Scout &amp; Live Embed Viewer
+                          </h3>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Paste a Swimcloud team URL (e.g.,{' '}
+                            <code className="font-mono">swimcloud.com/team/111/</code>), team ID, or{' '}
+                            <code className="font-mono">&lt;iframe&gt;</code> embed code to view their
+                            live Swimcloud Top Times right here and build a head-to-head dual
+                            scouting report.
+                          </p>
+                        </div>
+
+                        {opponentScouts.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <select
+                              value={activeScout?.id || ''}
+                              onChange={(e) => setSelectedScoutId(e.target.value)}
+                              className="px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            >
+                              {opponentScouts.map((sc) => (
+                                <option key={sc.id} value={sc.id}>
+                                  {sc.teamName} ({(sc.entries || []).length} scouted marks)
+                                </option>
+                              ))}
+                            </select>
+                            {activeScout && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteOpponentScout(activeScout.id)}
+                                title="Delete selected opponent profile"
+                                className="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 bg-white border border-slate-200 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Add / Link Opponent Form */}
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                        <div className="md:col-span-4">
+                          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                            Opponent Team Name
+                          </label>
+                          <input
+                            type="text"
+                            value={newScoutTeamName}
+                            onChange={(e) => setNewScoutTeamName(e.target.value)}
+                            placeholder="e.g., Swarthmore College"
+                            className="w-full px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          />
+                        </div>
+
+                        <div className="md:col-span-5">
+                          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                            Swimcloud Team URL, Team ID, or &lt;iframe&gt; Code
+                          </label>
+                          <input
+                            type="text"
+                            value={newScoutSwimcloudInput}
+                            onChange={(e) => setNewScoutSwimcloudInput(e.target.value)}
+                            placeholder='https://www.swimcloud.com/team/111/ or <iframe src="...">'
+                            className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          />
+                        </div>
+
+                        <div className="md:col-span-3 flex items-center gap-2">
+                          <input
+                            type="color"
+                            value={newScoutColor}
+                            onChange={(e) => setNewScoutColor(e.target.value)}
+                            title="Opponent Accent Color"
+                            className="w-9 h-9 rounded-lg border border-slate-200 bg-white p-0.5 cursor-pointer shrink-0"
+                          />
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const cleanName = newScoutTeamName.trim();
+                              if (!cleanName) {
+                                setBenchmarkStatusMsg('Enter an opponent team name first.');
+                                return;
                               }
-                              return true;
-                            });
-                            if (marks.length > 0) {
-                              const best = marks.reduce((b, c) => (c.seconds < b.seconds ? c : b));
-                              bestMap.set(swKey, {
-                                name: ath.canonicalName,
-                                time: best.time,
-                                seconds: best.seconds,
-                              });
-                            }
-                          });
-                          ourBestList = Array.from(bestMap.values())
-                            .sort((a, b) => a.seconds - b.seconds)
-                            .slice(0, 3);
-                        } else {
-                          ourBestList = historicalRecords
-                            .filter((r) => r.isOfficial !== false && r.eventKey === evKey)
-                            .sort((a, b) => a.seconds - b.seconds)
-                            .slice(0, 2)
-                            .map((r, rIdx) => ({
-                              name: `Gettysburg "${rIdx === 0 ? 'A' : 'B'}"`,
-                              time: r.time,
-                              seconds: r.seconds,
-                            }));
-                        }
+                              const scId = extractSwimcloudTeamId(newScoutSwimcloudInput);
+                              const slug = cleanName
+                                .toLowerCase()
+                                .replace(/[^a-z0-9]+/g, '_')
+                                .replace(/^_|_$/g, '');
+                              const scoutId = `scout_${slug || Date.now()}`;
+                              const existing = opponentScouts.find((s) => s.id === scoutId);
+                              const nextScout = {
+                                id: scoutId,
+                                teamName: cleanName,
+                                swimcloudTeamId: scId || existing?.swimcloudTeamId || '',
+                                color: newScoutColor,
+                                entries: existing?.entries || [],
+                                updatedAt: new Date().toISOString(),
+                              };
+                              await persistOpponentScout(nextScout);
+                              setSelectedScoutId(scoutId);
+                              setNewScoutTeamName('');
+                              setNewScoutSwimcloudInput('');
+                              setBenchmarkStatusMsg(
+                                `Saved opponent "${cleanName}"${
+                                  scId ? ` (Swimcloud Team #${scId})` : ''
+                                }.`
+                              );
+                            }}
+                            className="flex-1 px-3.5 py-2 rounded-lg text-xs font-extrabold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer"
+                          >
+                            Save Opponent
+                          </button>
+                        </div>
+                      </div>
+                    </div>
 
-                        const oppBestList = (activeScout.entries || [])
-                          .filter((e) => e.eventKey === evKey)
-                          .sort((a, b) => a.seconds - b.seconds)
-                          .slice(0, isRelay ? 2 : 3);
+                    {!activeScout ? (
+                      <div className="text-center py-10 text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
+                        Add an opponent above (with their Swimcloud URL, Team ID, or{' '}
+                        <code className="font-mono">&lt;iframe&gt;</code> embed snippet) to load
+                        their live Swimcloud top times and scout matchups.
+                      </div>
+                    ) : (
+                      <>
+                        {/* Gender Switcher + Meet Format Selector + Head-to-Head Controls */}
+                        <div className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className="w-3.5 h-3.5 rounded-full"
+                                  style={{ backgroundColor: activeScout.color || '#e11d48' }}
+                                />
+                                <span className="font-extrabold text-sm text-slate-900">
+                                  {activeScout.teamName}
+                                </span>
+                              </div>
 
-                        const ourTop = ourBestList[0] || null;
-                        const oppTop = oppBestList[0] || null;
-                        const diffSec =
-                          ourTop && oppTop ? ourTop.seconds - oppTop.seconds : null;
-
-                        return {
-                          evNum: idx + 1,
-                          baseEv,
-                          fullEvLabel,
-                          evKey,
-                          isRelay,
-                          ourBestList,
-                          oppBestList,
-                          ourTop,
-                          oppTop,
-                          diffSec,
-                        };
-                      });
-
-                      const ourProjectedWins = eventMatchups.filter(
-                        (m) =>
-                          (m.ourTop && !m.oppTop) ||
-                          (m.diffSec !== null && m.diffSec < -0.005)
-                      ).length;
-                      const oppProjectedWins = eventMatchups.filter(
-                        (m) =>
-                          (!m.ourTop && m.oppTop) ||
-                          (m.diffSec !== null && m.diffSec > 0.005)
-                      ).length;
-
-                      const indPtsScale = [9, 4, 3, 2, 1];
-                      const relPtsScale = [11, 4, 2];
-
-                      return (
-                        <div className="space-y-5">
-                          {/* Controls Bar: Opponent Selector, Gender, Format Preset, Basis & Simulator Launch */}
-                          <div className="bg-slate-900 text-white rounded-2xl p-4 space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                              <div className="flex flex-wrap items-center gap-2.5">
-                                <div className="flex items-center gap-2 bg-slate-800 border border-slate-700 rounded-xl px-3 py-1.5">
-                                  <span
-                                    className="w-3 h-3 rounded-full shrink-0"
-                                    style={{ backgroundColor: activeScout.color || '#e11d48' }}
-                                  />
-                                  <select
-                                    value={activeScout.id}
-                                    onChange={(e) => setSelectedScoutId(e.target.value)}
-                                    className="text-xs font-extrabold bg-slate-800 text-white focus:outline-none cursor-pointer"
+                              <div className="flex bg-slate-100 p-0.5 rounded-lg text-xs font-bold">
+                                {['Women', 'Men'].map((g) => (
+                                  <button
+                                    key={g}
+                                    type="button"
+                                    onClick={() => {
+                                      setScoutGenderView(g);
+                                      setScoutPasteEventHint('');
+                                    }}
+                                    className={`px-3 py-1 rounded-md transition cursor-pointer ${
+                                      scoutGenderView === g
+                                        ? 'bg-white text-slate-900 shadow-xs'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                    }`}
                                   >
-                                    {opponentScouts.map((s) => (
-                                      <option key={s.id} value={s.id}>
-                                        {s.teamName} ({(s.entries || []).length} marks)
-                                      </option>
-                                    ))}
-                                  </select>
-                                </div>
-
-                                {/* Gender Toggle */}
-                                <div className="flex bg-slate-800 p-1 rounded-xl text-xs font-bold border border-slate-700">
-                                  {['Women', 'Men'].map((g) => (
-                                    <button
-                                      key={g}
-                                      type="button"
-                                      onClick={() => setScoutGenderView(g)}
-                                      className={`px-3 py-1 rounded-lg transition cursor-pointer ${
-                                        scoutGenderView === g
-                                          ? 'bg-cyan-500 text-slate-950 shadow-xs'
-                                          : 'text-slate-300 hover:text-white'
-                                      }`}
-                                    >
-                                      {g}
-                                    </button>
-                                  ))}
-                                </div>
-
-                                {/* Immediate Dual-Meet Format Selector */}
-                                <select
-                                  value={scoutFormatPreset}
-                                  onChange={(e) => setScoutFormatPreset(e.target.value)}
-                                  className="px-3 py-2 text-xs font-bold bg-slate-800 text-cyan-200 border border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-400"
-                                >
-                                  <option value="200MR_200IM_200FR">
-                                    Format: 200 MR / 200 IM / 200 FR
-                                  </option>
-                                  <option value="200MR_200IM_400FR">
-                                    Format: 200 MR / 200 IM / 400 FR
-                                  </option>
-                                  <option value="200MR_400IM_200FR">
-                                    Format: 200 MR / 400 IM / 200 FR
-                                  </option>
-                                  <option value="200MR_400IM_400FR">
-                                    Format: 200 MR / 400 IM / 400 FR
-                                  </option>
-                                  <option value="400MR_200IM_200FR">
-                                    Format: 400 MR / 200 IM / 200 FR
-                                  </option>
-                                  <option value="400MR_200IM_400FR">
-                                    Format: 400 MR / 200 IM / 400 FR
-                                  </option>
-                                  <option value="400MR_400IM_200FR">
-                                    Format: 400 MR / 400 IM / 200 FR
-                                  </option>
-                                  <option value="400MR_400IM_400FR">
-                                    Format: 400 MR / 400 IM / 400 FR
-                                  </option>
-                                  <option value="CUSTOM">Format: Custom Event Lineup</option>
-                                </select>
-
-                                {/* Gettysburg Comparison Basis */}
-                                <select
-                                  value={scoutOurBasis}
-                                  onChange={(e) => setScoutOurBasis(e.target.value)}
-                                  className="px-3 py-2 text-xs font-bold bg-slate-800 text-white border border-slate-700 rounded-xl"
-                                >
-                                  <option value="SB">Order of Finish: Season Bests (SB)</option>
-                                  <option value="PB">Order of Finish: Career Bests (PB)</option>
-                                </select>
+                                    {g}
+                                  </button>
+                                ))}
                               </div>
 
-                              <div className="flex flex-wrap items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => handleLoadScoutIntoSimulator(activeScout)}
-                                  className="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition cursor-pointer"
-                                >
-                                  Simulate Full Dual Meet →
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteOpponentScout(activeScout.id)}
-                                  title="Delete opponent scouting profile"
-                                  className="p-2 rounded-xl text-slate-400 hover:text-red-400 bg-slate-800 border border-slate-700 cursor-pointer"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
+                              <div className="flex bg-slate-100 p-0.5 rounded-lg text-xs font-bold">
+                                {[
+                                  { id: 'SB', label: 'Compare vs. Our SB' },
+                                  { id: 'PB', label: 'Compare vs. Our PB' },
+                                ].map((b) => (
+                                  <button
+                                    key={b.id}
+                                    type="button"
+                                    onClick={() => setScoutOurBasis(b.id)}
+                                    className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                                      scoutOurBasis === b.id
+                                        ? 'bg-white text-indigo-700 shadow-xs'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                  >
+                                    {b.label}
+                                  </button>
+                                ))}
                               </div>
+
+                              <select
+                                value={scoutFormatPreset}
+                                onChange={(e) => setScoutFormatPreset(e.target.value)}
+                                title="Dual Meet Event Format"
+                                className="px-2.5 py-1.5 text-xs font-bold bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                              >
+                                <option value="200MR_200IM_200FR">Format: 200 MR / 200 IM / 200 FR</option>
+                                <option value="200MR_200IM_400FR">Format: 200 MR / 200 IM / 400 FR</option>
+                                <option value="200MR_400IM_200FR">Format: 200 MR / 400 IM / 200 FR</option>
+                                <option value="200MR_400IM_400FR">Format: 200 MR / 400 IM / 400 FR</option>
+                                <option value="400MR_200IM_200FR">Format: 400 MR / 200 IM / 200 FR</option>
+                                <option value="400MR_200IM_400FR">Format: 400 MR / 200 IM / 400 FR</option>
+                                <option value="400MR_400IM_200FR">Format: 400 MR / 400 IM / 200 FR</option>
+                                <option value="400MR_400IM_400FR">Format: 400 MR / 400 IM / 400 FR</option>
+                                <option value="CUSTOM">Format: Custom Event Lineup ({scoutCustomEvents.length})</option>
+                              </select>
                             </div>
 
-                            {/* Custom Event Lineup Builder when Format === CUSTOM */}
-                            {scoutFormatPreset === 'CUSTOM' && (
-                              <div className="pt-3 border-t border-slate-800 space-y-2 text-xs">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-[11px] font-bold uppercase text-cyan-300">
-                                    Custom Event Order ({scoutCustomEvents.length}):
-                                  </span>
+                            <button
+                              type="button"
+                              disabled={(activeScout.entries || []).length === 0}
+                              onClick={() => handleLoadScoutIntoSimulator(activeScout)}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white shadow-xs transition cursor-pointer"
+                            >
+                              <Play className="w-3.5 h-3.5 fill-current" />
+                              <span>Load Dual Matchup into Score Simulator</span>
+                            </button>
+                          </div>
+
+                          {/* Custom Event Order Builder when Format === 'CUSTOM' */}
+                          {scoutFormatPreset === 'CUSTOM' && (
+                            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5 text-xs">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
+                                  Custom Meet Event Lineup ({scoutCustomEvents.length} Events — Both Genders)
+                                </span>
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   <select
                                     value={scoutCustomEventToAdd}
                                     onChange={(e) => setScoutCustomEventToAdd(e.target.value)}
-                                    className="px-2.5 py-1 bg-slate-800 border border-slate-600 rounded-lg text-xs"
+                                    className="px-2.5 py-1 text-xs font-bold bg-white border border-slate-200 rounded-lg"
                                   >
-                                    {Array.from(
-                                      new Set(
-                                        CANONICAL_EVENTS.map((e) =>
-                                          e.replace(/^(Women|Men)\s+/i, '')
-                                        )
-                                      )
-                                    ).map((base) => (
-                                      <option key={base} value={base}>
-                                        {base}
+                                    {allBaseEvents.map((ev) => (
+                                      <option key={ev} value={ev}>
+                                        {ev}
                                       </option>
                                     ))}
                                   </select>
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      setScoutCustomEvents((prev) => [
-                                        ...prev,
-                                        scoutCustomEventToAdd,
-                                      ])
+                                      setScoutCustomEvents((prev) => [...prev, scoutCustomEventToAdd])
                                     }
-                                    className="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold cursor-pointer"
+                                    className="px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer"
                                   >
                                     + Add Event
                                   </button>
                                 </div>
-                                <div className="flex flex-wrap gap-1.5">
-                                  {scoutCustomEvents.map((evName, idx) => (
-                                    <span
-                                      key={`${evName}-${idx}`}
-                                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px]"
+                              </div>
+
+                              <div className="flex flex-wrap gap-1.5">
+                                {scoutCustomEvents.map((evName, idx) => (
+                                  <div
+                                    key={`${evName}-${idx}`}
+                                    className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-800"
+                                  >
+                                    <span className="font-mono text-slate-400">#{idx + 1}</span>
+                                    <span>{evName}</span>
+                                    <button
+                                      type="button"
+                                      disabled={idx === 0}
+                                      onClick={() =>
+                                        setScoutCustomEvents((prev) => {
+                                          const next = [...prev];
+                                          [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                                          return next;
+                                        })
+                                      }
+                                      title="Move earlier"
+                                      className="text-slate-400 hover:text-slate-800 disabled:opacity-30 px-0.5 cursor-pointer"
                                     >
-                                      <span className="font-mono text-slate-400">{idx + 1}.</span>
-                                      <span>{evName}</span>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setScoutCustomEvents((prev) =>
-                                            prev.filter((_, i) => i !== idx)
-                                          )
-                                        }
-                                        className="text-slate-400 hover:text-red-400 cursor-pointer"
-                                      >
-                                        ×
-                                      </button>
-                                    </span>
-                                  ))}
-                                </div>
+                                      ↑
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={idx === scoutCustomEvents.length - 1}
+                                      onClick={() =>
+                                        setScoutCustomEvents((prev) => {
+                                          const next = [...prev];
+                                          [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
+                                          return next;
+                                        })
+                                      }
+                                      title="Move later"
+                                      className="text-slate-400 hover:text-slate-800 disabled:opacity-30 px-0.5 cursor-pointer"
+                                    >
+                                      ↓
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setScoutCustomEvents((prev) =>
+                                          prev.filter((_, i) => i !== idx)
+                                        )
+                                      }
+                                      title="Remove event"
+                                      className="text-slate-400 hover:text-red-600 pl-0.5 cursor-pointer"
+                                    >
+                                      ×
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Live Swimcloud Embed + Copy-Paste Importer Split Grid */}
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                          {/* Left: Live Swimcloud Team Times Iframe */}
+                          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col">
+                            <div className="bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+                              <span className="font-bold">
+                                Live Swimcloud Widget — {activeScout.teamName} ({scoutGenderView})
+                              </span>
+                              {activeScout.swimcloudTeamId ? (
+                                <a
+                                  href={`https://www.swimcloud.com/team/${activeScout.swimcloudTeamId}/times/?gender=${scGenderCode}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-cyan-300 hover:underline font-semibold"
+                                >
+                                  Open on Swimcloud ↗
+                                </a>
+                              ) : (
+                                <span className="text-slate-400">No Swimcloud Team ID linked</span>
+                              )}
+                            </div>
+
+                            {embedSrc ? (
+                              <iframe
+                                key={embedSrc}
+                                src={embedSrc}
+                                title={`Swimcloud ${activeScout.teamName} ${scoutGenderView} Times`}
+                                className="w-full h-[460px] border-0 bg-white"
+                              />
+                            ) : (
+                              <div className="p-8 text-center text-xs text-slate-500 space-y-2 my-auto">
+                                <p>
+                                  No Swimcloud Team ID was saved for{' '}
+                                  <strong>{activeScout.teamName}</strong> yet.
+                                </p>
+                                <p>
+                                  Re-save with their Swimcloud URL (e.g.{' '}
+                                  <code className="font-mono">swimcloud.com/team/111/</code>) or
+                                  paste times directly on the right.
+                                </p>
                               </div>
                             )}
                           </div>
 
-                          {/* TOP ROW: LEFT COLUMN = SWIMCLOUD EMBED | RIGHT COLUMN = IMPORT */}
-                          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-                            {/* LEFT COLUMN: Swimcloud Embed */}
-                            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col justify-between space-y-3">
-                              <div className="flex items-center justify-between gap-2">
-                                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
-                                  Swimcloud Embed ({activeScout.teamName})
-                                </h3>
-                                {activeScout.swimcloudTeamId && (
-                                  <a
-                                    href={`https://www.swimcloud.com/team/${activeScout.swimcloudTeamId}/times/?gender=${
-                                      scoutGenderView === 'Men' ? 'M' : 'F'
-                                    }`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="text-[11px] font-bold text-indigo-600 hover:underline"
-                                  >
-                                    Open on Swimcloud ↗
-                                  </a>
-                                )}
+                          {/* Right: Paste Copied Swimcloud Times to Save & Score */}
+                          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-4 flex flex-col justify-between space-y-3">
+                            <div className="space-y-2.5">
+                              <div className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                                Import Copied Swimcloud Times ({scoutGenderView})
                               </div>
+                              <p className="text-[11px] text-slate-500 leading-relaxed">
+                                Highlight &amp; copy (<code className="font-mono">Ctrl+C</code>) the
+                                times from the Swimcloud frame on the left (or any Swimcloud Top
+                                Times page), choose the event if copying a single event table, and
+                                paste below.
+                              </p>
 
-                              {activeScout.swimcloudTeamId ? (
-                                <div className="rounded-xl overflow-hidden border border-slate-200 bg-white flex-1 min-h-[290px]">
-                                  <iframe
-                                    title={`${activeScout.teamName} Swimcloud Times`}
-                                    src={`https://www.swimcloud.com/team/${activeScout.swimcloudTeamId}/times/?gender=${
-                                      scoutGenderView === 'Men' ? 'M' : 'F'
-                                    }`}
-                                    className="w-full h-full min-h-[290px] border-0"
-                                  />
-                                </div>
-                              ) : (
-                                <div className="flex-1 min-h-[240px] rounded-xl border border-dashed border-slate-300 bg-white p-5 flex flex-col items-center justify-center text-center space-y-2">
-                                  <p className="text-xs font-bold text-slate-700">
-                                    No Swimcloud Team ID linked for {activeScout.teamName}
-                                  </p>
-                                  <p className="text-[11px] text-slate-500 max-w-xs">
-                                    Enter their Swimcloud Team ID or URL below to embed their live
-                                    times table right here:
-                                  </p>
-                                  <div className="flex items-center gap-2 pt-1">
-                                    <input
-                                      type="text"
-                                      placeholder="e.g., 123 or swimcloud.com/team/123"
-                                      onKeyDown={(e) => {
-                                        if (e.key === 'Enter') {
-                                          const scId = extractSwimcloudTeamId(e.currentTarget.value);
-                                          if (scId) {
-                                            persistOpponentScout({
-                                              ...activeScout,
-                                              swimcloudTeamId: scId,
-                                            });
-                                          }
-                                        }
-                                      }}
-                                      id="inline-sc-id-input"
-                                      className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        const inp = document.getElementById('inline-sc-id-input');
-                                        const scId = extractSwimcloudTeamId(inp?.value || '');
-                                        if (scId) {
-                                          persistOpponentScout({
-                                            ...activeScout,
-                                            swimcloudTeamId: scId,
-                                          });
-                                        }
-                                      }}
-                                      className="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white cursor-pointer"
-                                    >
-                                      Embed
-                                    </button>
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-
-                            {/* RIGHT COLUMN: Import Swimcloud Times */}
-                            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col justify-between space-y-3">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
-                                  Import {scoutGenderView} Top Times
-                                </h3>
+                              <div>
+                                <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                                  Default Event (if copied block has no event header)
+                                </label>
                                 <select
                                   value={scoutPasteEventHint}
                                   onChange={(e) => setScoutPasteEventHint(e.target.value)}
-                                  className="px-2.5 py-1 text-[11px] font-semibold bg-white border border-slate-200 rounded-lg"
+                                  className="w-full px-2.5 py-1.5 text-xs font-bold bg-slate-50 border border-slate-200 rounded-lg"
                                 >
-                                  <option value="">Auto-detect event headers</option>
-                                  {CANONICAL_EVENTS.filter((e) =>
-                                    e.startsWith(scoutGenderView)
+                                  <option value="">Auto-detect Event Headers from Paste</option>
+                                  {CANONICAL_EVENTS.filter((ev) =>
+                                    ev.startsWith(scoutGenderView)
                                   ).map((ev) => (
                                     <option key={ev} value={ev.toLowerCase()}>
-                                      Force: {ev}
+                                      {ev}
                                     </option>
                                   ))}
                                 </select>
@@ -11778,257 +11741,225 @@ export default function App() {
                                 rows={10}
                                 value={scoutPasteText}
                                 onChange={(e) => setScoutPasteText(e.target.value)}
-                                placeholder={`Copy top times from Swimcloud (${scoutGenderView}) and paste here...\nSupports multi-event pastes with event headers or single-event tables.`}
-                                className="w-full flex-1 p-3 text-xs font-mono bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                placeholder={`Paste copied Swimcloud rows here...\nExample:\n1\tSmith, John\tJR\t20.84\n2\tDoe, Alex\tSO\t21.19`}
+                                className="w-full p-2.5 text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
                               />
+                            </div>
 
-                              <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                              <button
+                                type="button"
+                                disabled={!scoutPasteText.trim()}
+                                onClick={async () => {
+                                  const newEntries = parseSwimcloudPastedTimes(
+                                    scoutPasteText,
+                                    scoutGenderView,
+                                    scoutPasteEventHint
+                                  );
+                                  if (newEntries.length === 0) {
+                                    setBenchmarkStatusMsg(
+                                      'Could not detect valid swimmer names and times. Try selecting a Default Event above and pasting the Swimcloud rows again.'
+                                    );
+                                    return;
+                                  }
+                                  const existing = activeScout.entries || [];
+                                  const mergedMap = new Map(
+                                    existing.map((e) => [`${e.swimmerKey}|${e.eventKey}`, e])
+                                  );
+                                  newEntries.forEach((ne) => {
+                                    const k = `${ne.swimmerKey}|${ne.eventKey}`;
+                                    if (!mergedMap.has(k) || ne.seconds < mergedMap.get(k).seconds) {
+                                      mergedMap.set(k, ne);
+                                    }
+                                  });
+                                  const updatedScout = {
+                                    ...activeScout,
+                                    entries: Array.from(mergedMap.values()),
+                                    updatedAt: new Date().toISOString(),
+                                  };
+                                  await persistOpponentScout(updatedScout);
+                                  setScoutPasteText('');
+                                  setBenchmarkStatusMsg(
+                                    `Imported ${newEntries.length} ${scoutGenderView} marks for ${activeScout.teamName} (${updatedScout.entries.length} total scouted times).`
+                                  );
+                                }}
+                                className="flex-1 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition cursor-pointer"
+                              >
+                                Parse &amp; Save Times
+                              </button>
+
+                              {(activeScout.entries || []).some(
+                                (e) => e.gender === scoutGenderView
+                              ) && (
                                 <button
                                   type="button"
-                                  disabled={!scoutPasteText.trim()}
-                                  onClick={() => {
-                                    const parsed = parseSwimcloudPastedTimes(
-                                      scoutPasteText,
-                                      scoutGenderView,
-                                      scoutPasteEventHint
+                                  onClick={async () => {
+                                    const remaining = (activeScout.entries || []).filter(
+                                      (e) => e.gender !== scoutGenderView
                                     );
-                                    if (parsed.length === 0) {
-                                      setBenchmarkStatusMsg(
-                                        'Could not detect Swimcloud times in pasted text.'
-                                      );
-                                      return;
-                                    }
-                                    const updated = {
+                                    await persistOpponentScout({
                                       ...activeScout,
-                                      entries: [...(activeScout.entries || []), ...parsed],
-                                    };
-                                    persistOpponentScout(updated);
-                                    setScoutPasteText('');
+                                      entries: remaining,
+                                      updatedAt: new Date().toISOString(),
+                                    });
                                     setBenchmarkStatusMsg(
-                                      `Added ${parsed.length} ${scoutGenderView} scouted marks to ${activeScout.teamName}.`
+                                      `Cleared ${scoutGenderView} scouted times for ${activeScout.teamName}.`
                                     );
                                   }}
-                                  className="px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white cursor-pointer"
+                                  className="px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 border border-red-200 cursor-pointer"
                                 >
-                                  + Import Pasted Times
+                                  Clear {scoutGenderView}
                                 </button>
-
-                                {(activeScout.entries || []).some(
-                                  (e) => e.gender === scoutGenderView
-                                ) && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const remaining = (activeScout.entries || []).filter(
-                                        (e) => e.gender !== scoutGenderView
-                                      );
-                                      persistOpponentScout({
-                                        ...activeScout,
-                                        entries: remaining,
-                                      });
-                                      setBenchmarkStatusMsg(
-                                        `Cleared ${scoutGenderView} scouted times for ${activeScout.teamName}.`
-                                      );
-                                    }}
-                                    className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
-                                  >
-                                    Clear {scoutGenderView} Marks
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* BELOW IN 3 COLUMNS: PROJECTED ORDER OF FINISH + TOSS UP BADGES */}
-                          <div className="space-y-3 pt-1">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div>
-                                <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                                  {scoutGenderView} Projected Order of Finish ({dualEvents.length}{' '}
-                                  Events — Based on {scoutOurBasis === 'SB' ? 'Season Bests' : 'Personal Bests'})
-                                </h3>
-                                <p className="text-xs text-slate-500">
-                                  Combined field ranked by time with dual-meet scoring (9-4-3-2-1 /
-                                  11-4-2) and <strong className="text-amber-700">TOSS UP</strong>{' '}
-                                  alerts on tight races.
-                                </p>
-                              </div>
-
-                              <div className="flex items-center gap-2 text-xs font-extrabold">
-                                <span className="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-900 border border-sky-200">
-                                  Gettysburg Event Wins: {ourProjectedWins}
-                                </span>
-                                <span className="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-900 border border-rose-200">
-                                  {activeScout.teamName} Wins: {oppProjectedWins}
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                              {eventMatchups.map((m) => {
-                                const combinedField = [
-                                  ...m.ourBestList.map((sw) => ({
-                                    name: sw.name,
-                                    time: sw.time,
-                                    seconds: sw.seconds,
-                                    isOurs: true,
-                                    teamLabel: 'Gettysburg',
-                                  })),
-                                  ...m.oppBestList.map((sw) => ({
-                                    name: sw.swimmerName,
-                                    time: sw.time,
-                                    seconds: sw.seconds,
-                                    isOurs: false,
-                                    teamLabel: activeScout.teamName,
-                                  })),
-                                ].sort((a, b) => a.seconds - b.seconds);
-
-                                // Compute dual-meet points per entry (max 3 scorers per team ind, 2 relay)
-                                const maxPerTeam = m.isRelay ? 2 : 3;
-                                const scale = m.isRelay ? relPtsScale : indPtsScale;
-                                let ourCount = 0;
-                                let oppCount = 0;
-                                let slot = 0;
-                                let ourEvPts = 0;
-                                let oppEvPts = 0;
-
-                                const scoredField = combinedField.map((row) => {
-                                  let pts = 0;
-                                  if (row.isOurs && ourCount < maxPerTeam && slot < scale.length) {
-                                    pts = scale[slot];
-                                    ourCount += 1;
-                                    slot += 1;
-                                    ourEvPts += pts;
-                                  } else if (
-                                    !row.isOurs &&
-                                    oppCount < maxPerTeam &&
-                                    slot < scale.length
-                                  ) {
-                                    pts = scale[slot];
-                                    oppCount += 1;
-                                    slot += 1;
-                                    oppEvPts += pts;
-                                  }
-                                  return { ...row, pts };
-                                });
-
-                                // Determine TOSS UP status based on close scoring margin or razor-thin time gap
-                                const ptsMargin = Math.abs(ourEvPts - oppEvPts);
-                                const closeTopFinish =
-                                  m.diffSec !== null && Math.abs(m.diffSec) <= 0.35;
-                                const isTossUp =
-                                  scoredField.length >= 2 &&
-                                  m.ourTop &&
-                                  m.oppTop &&
-                                  (ptsMargin <= 2 || closeTopFinish);
-
-                                return (
-                                  <div
-                                    key={m.evKey}
-                                    className={`rounded-2xl border bg-white overflow-hidden shadow-2xs flex flex-col justify-between ${
-                                      isTossUp ? 'border-amber-300 ring-1 ring-amber-200' : 'border-slate-200'
-                                    }`}
-                                  >
-                                    <div>
-                                      <div className="px-3.5 py-2.5 bg-slate-900 text-white flex items-center justify-between gap-2">
-                                        <div className="min-w-0">
-                                          <span className="font-mono text-[11px] text-cyan-300 mr-1.5">
-                                            #{m.evNum}
-                                          </span>
-                                          <span className="text-xs font-extrabold truncate">
-                                            {m.baseEv}
-                                          </span>
-                                        </div>
-                                        {isTossUp ? (
-                                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-400 text-slate-950 shrink-0">
-                                            TOSS UP
-                                          </span>
-                                        ) : scoredField.length > 0 ? (
-                                          <span
-                                            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
-                                              ourEvPts > oppEvPts
-                                                ? 'bg-sky-500/25 text-sky-200 border border-sky-400/40'
-                                                : oppEvPts > ourEvPts
-                                                ? 'bg-rose-500/25 text-rose-200 border border-rose-400/40'
-                                                : 'bg-slate-700 text-slate-200'
-                                            }`}
-                                          >
-                                            {ourEvPts}–{oppEvPts} pts
-                                          </span>
-                                        ) : null}
-                                      </div>
-
-                                      {scoredField.length === 0 ? (
-                                        <div className="p-4 text-center text-xs text-slate-400 italic">
-                                          No marks imported for this event
-                                        </div>
-                                      ) : (
-                                        <div className="divide-y divide-slate-100 text-xs">
-                                          {scoredField.slice(0, 6).map((item, idx) => (
-                                            <div
-                                              key={`${m.evKey}-${idx}-${item.name}`}
-                                              style={{
-                                                borderLeft: `4px solid ${
-                                                  item.isOurs
-                                                    ? '#0284c7'
-                                                    : activeScout.color || '#e11d48'
-                                                }`,
-                                              }}
-                                              className={`px-3 py-2 flex items-center justify-between gap-2 ${
-                                                item.isOurs ? 'bg-sky-50/40' : 'bg-white'
-                                              }`}
-                                            >
-                                              <div className="flex items-center gap-2 min-w-0">
-                                                <span className="w-4 font-mono font-bold text-slate-400 shrink-0">
-                                                  {idx + 1}.
-                                                </span>
-                                                <div className="min-w-0">
-                                                  <div className="font-bold text-slate-900 truncate">
-                                                    {item.name}
-                                                  </div>
-                                                  <div className="text-[10px] text-slate-500 truncate">
-                                                    {item.teamLabel}
-                                                  </div>
-                                                </div>
-                                              </div>
-
-                                              <div className="flex items-center gap-2 shrink-0 font-mono">
-                                                <span className="font-bold text-slate-800">
-                                                  {item.time}
-                                                </span>
-                                                {item.pts > 0 && (
-                                                  <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-extrabold text-slate-700">
-                                                    +{item.pts}
-                                                  </span>
-                                                )}
-                                              </div>
-                                            </div>
-                                          ))}
-                                        </div>
-                                      )}
-                                    </div>
-
-                                    {scoredField.length > 0 && (
-                                      <div className="px-3.5 py-1.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] font-mono text-slate-600">
-                                        <span>
-                                          Gettysburg: <strong>{ourEvPts}</strong>
-                                        </span>
-                                        <span>
-                                          {activeScout.teamName}: <strong>{oppEvPts}</strong>
-                                        </span>
-                                      </div>
-                                    )}
-                                  </div>
-                                );
-                              })}
+                              )}
                             </div>
                           </div>
                         </div>
-                      );
-                    })()
-                  )}
-                </div>
-              )}
+
+                        {/* Head-to-Head Event Matchup Comparison Board */}
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between">
+                            <h4 className="text-sm font-extrabold text-slate-900">
+                              Head-to-Head Matchup Board: Gettysburg ({scoutOurBasis}) vs.{' '}
+                              {activeScout.teamName} ({scoutGenderView})
+                            </h4>
+                            <span className="text-xs text-slate-500">
+                              Top 3 per team ranked head-to-head
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {dualEventList.map((baseEv) => {
+                              const fullEvLabel = `${scoutGenderView} ${baseEv}`;
+                              const evKey = fullEvLabel.toLowerCase();
+                              const isRelay = baseEv.toLowerCase().includes('relay');
+
+                              const ourTop = [];
+                              if (!isRelay) {
+                                const bestByAth = new Map();
+                                activeOurRoster.forEach((ath) => {
+                                  const swKey = normalizeSwimmerKey(ath.canonicalName);
+                                  const pool = historicalRecords.filter((r) => {
+                                    if (r.isOfficial === false || r.eventKey !== evKey) return false;
+                                    const m = resolveMasterAthlete(r.swimmerName);
+                                    const k = normalizeSwimmerKey(
+                                      m ? m.canonicalName : r.swimmerName
+                                    );
+                                    if (k !== swKey) return false;
+                                    if (scoutOurBasis === 'SB') {
+                                      return Boolean(r.dateObj && r.dateObj >= seasonStart);
+                                    }
+                                    return true;
+                                  });
+                                  if (pool.length > 0) {
+                                    const best = pool.reduce((b, c) =>
+                                      c.seconds < b.seconds ? c : b
+                                    );
+                                    bestByAth.set(swKey, {
+                                      name: ath.canonicalName,
+                                      time: best.time,
+                                      seconds: best.seconds,
+                                      team: 'Gettysburg',
+                                      color: '#0284c7',
+                                    });
+                                  }
+                                });
+                                ourTop.push(
+                                  ...Array.from(bestByAth.values())
+                                    .sort((a, b) => a.seconds - b.seconds)
+                                    .slice(0, 3)
+                                );
+                              } else {
+                                historicalRecords
+                                  .filter((r) => r.isOfficial !== false && r.eventKey === evKey)
+                                  .sort((a, b) => a.seconds - b.seconds)
+                                  .slice(0, 2)
+                                  .forEach((rel, i) => {
+                                    ourTop.push({
+                                      name: `Gettysburg "${i === 0 ? 'A' : 'B'}"`,
+                                      time: rel.time,
+                                      seconds: rel.seconds,
+                                      team: 'Gettysburg',
+                                      color: '#0284c7',
+                                    });
+                                  });
+                              }
+
+                              const oppTop = (activeScout.entries || [])
+                                .filter((e) => e.eventKey === evKey)
+                                .sort((a, b) => a.seconds - b.seconds)
+                                .slice(0, isRelay ? 2 : 3)
+                                .map((e) => ({
+                                  name: e.classYear ? `${e.swimmerName} (${e.classYear})` : e.swimmerName,
+                                  time: e.time,
+                                  seconds: e.seconds,
+                                  team: activeScout.teamName,
+                                  color: activeScout.color || '#e11d48',
+                                }));
+
+                              const combined = [...ourTop, ...oppTop].sort(
+                                (a, b) => a.seconds - b.seconds
+                              );
+                              const isSwingRace =
+                                combined.length >= 2 &&
+                                Math.abs(combined[0].seconds - combined[1].seconds) <= 0.65 &&
+                                combined[0].team !== combined[1].team;
+
+                              return (
+                                <div
+                                  key={evKey}
+                                  className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs"
+                                >
+                                  <div className="bg-slate-100 px-3.5 py-2 border-b border-slate-200 flex items-center justify-between gap-2">
+                                    <span className="font-extrabold text-xs text-slate-900">
+                                      {fullEvLabel}
+                                    </span>
+                                    {isSwingRace && (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                                        Swing Race (≤0.65s)
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {combined.length === 0 ? (
+                                    <div className="p-3.5 text-[11px] text-slate-400 italic">
+                                      No marks recorded yet for this event.
+                                    </div>
+                                  ) : (
+                                    <div className="divide-y divide-slate-100 text-xs">
+                                      {combined.map((item, idx) => (
+                                        <div
+                                          key={`${item.team}-${item.name}-${idx}`}
+                                          style={{ boxShadow: `inset 4px 0 0 ${item.color}` }}
+                                          className="px-3.5 py-2 flex items-center justify-between gap-2"
+                                        >
+                                          <div className="min-w-0">
+                                            <span className="font-mono font-bold text-slate-400 mr-2">
+                                              #{idx + 1}
+                                            </span>
+                                            <span className="font-bold text-slate-900">
+                                              {item.name}
+                                            </span>
+                                            <span className="text-[11px] text-slate-500 ml-1.5">
+                                              ({item.team})
+                                            </span>
+                                          </div>
+                                          <span className="font-mono font-extrabold text-slate-800 shrink-0">
+                                            {item.time}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* SUB-TAB 5: DUAL-MEET SCORE SIMULATOR */}
               {inMeetSubTab === 'scoresim' && (
