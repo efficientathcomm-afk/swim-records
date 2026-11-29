@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Upload,
   Trophy,
+  Users,
   Timer,
   Sparkles,
   ChevronDown,
@@ -1658,7 +1659,6 @@ export default function App() {
   const [sortConfig, setSortConfig] = useState({ key: 'eventNumber', direction: 'asc' });
   const [expandedRows, setExpandedRows] = useState(new Set());
   const [copiedRecap, setCopiedRecap] = useState(false);
-  const [recapGenderFilter, setRecapGenderFilter] = useState('ALL'); // 'ALL' | 'Women' | 'Men'
 
   // Historical Database, Master Roster, Master Competitions, & Master Events State
   const [historicalRecords, setHistoricalRecords] = useState(() => {
@@ -1754,7 +1754,6 @@ export default function App() {
   const [dbPageSize, setDbPageSize] = useState(100);
   const [selectedDbIds, setSelectedDbIds] = useState(new Set());
   const [pendingDbDeleteIds, setPendingDbDeleteIds] = useState(null);
-  const [showDbDuplicateScanner, setShowDbDuplicateScanner] = useState(false);
   const [editingDbRowId, setEditingDbRowId] = useState(null);
   const [editDbDraft, setEditDbDraft] = useState({
     swimmerName: '',
@@ -1813,7 +1812,6 @@ export default function App() {
   });
   const [selectedHeatEventLabel, setSelectedHeatEventLabel] = useState('');
   const [selectedHeatNum, setSelectedHeatNum] = useState('ALL');
-  const [isHeatSheetFullscreen, setIsHeatSheetFullscreen] = useState(false);
   const [broadcastGraphicTheme, setBroadcastGraphicTheme] = useState('slate');
   const [selectedPngHeaderMarks, setSelectedPngHeaderMarks] = useState(new Set(['PROGRAM_RECORD']));
   const [isExportingAllGraphics, setIsExportingAllGraphics] = useState(false);
@@ -1867,7 +1865,6 @@ export default function App() {
   const [simGenderView, setSimGenderView] = useState('ALL'); // 'ALL' | 'Women' | 'Men'
   const [simCustomOrders, setSimCustomOrders] = useState({}); // { [eventKey]: string[] of entry ids }
   const [simScratchedIds, setSimScratchedIds] = useState(new Set());
-  const [liveMeetPlaceOverrides, setLiveMeetPlaceOverrides] = useState({}); // { [entry.id]: '1'..'8' | 'DQ' }
 
   const [profileSwimmerName, setProfileSwimmerName] = useState(null);
   const [profileChartEventKey, setProfileChartEventKey] = useState('');
@@ -2662,83 +2659,7 @@ export default function App() {
         l.finalsSplits && l.finalsSplits.length > 0 ? l.finalsSplits : l.splits || []
       );
 
-      // Commit the team's relay result(s) (Prelims if present, plus Finals / Time Trial)
-      const resolvedLegsList = entry.legs
-        .filter((l) => Boolean(l.swimmerName))
-        .map((l) => {
-          const disp = formatSwimmerDisplay(l.swimmerName, l.preferredFirst);
-          const m = resolveMasterAthlete(disp);
-          return m ? m.canonicalName : disp;
-        });
-
-      const resolvedRelayEv = resolveMasterEvent(entry.eventLabel, entry.genderLabel);
-      let finalRelayEvKey = resolvedRelayEv
-        ? resolvedRelayEv.eventKey
-        : normalizeEventKey(entry.eventLabel, entry.genderLabel);
-      if (finalRelayEvKey && !finalRelayEvKey.endsWith('relay')) {
-        finalRelayEvKey = `${finalRelayEvKey} relay`;
-      }
-      const finalRelayEvLabel = resolvedRelayEv
-        ? resolvedRelayEv.canonicalName
-        : finalRelayEvKey
-        ? toTitleEventLabel(finalRelayEvKey)
-        : entry.eventLabel;
-      const lineupDisplay = resolvedLegsList.join(', ');
-      const lineupKey = normalizeSwimmerKey(lineupDisplay);
-
-      const pushRelayTeamRound = (roundLabel, timeStr, secVal, placeVal, idTag) => {
-        if (!isValidTimeStr(timeStr) || secVal === null || secVal <= 0 || !lineupDisplay) return;
-        const rtRowId = `cl2-rt-${entry.id}-${idTag}`;
-        const rtDate = resolveRowDate(rtRowId, entry.eventNumber, relayNaturalDate);
-        const placeStr = placeVal ? String(placeVal) : '';
-        const rtHash = `${lineupKey}|${finalRelayEvKey}|${secVal.toFixed(2)}|${rtDate}|${roundLabel}|${placeStr}`;
-        const rtDuplicate = existingHashes.has(rtHash);
-
-        rows.push({
-          id: rtRowId,
-          eventNumber: entry.eventNumber,
-          swimmerName: lineupDisplay,
-          swimmerKey: lineupKey,
-          relayLegs: resolvedLegsList,
-          classYear: '',
-          eventKey: finalRelayEvKey,
-          eventLabel: finalRelayEvLabel,
-          time: timeStr,
-          seconds: secVal,
-          date: rtDate,
-          dateObj: parseFlexibleDate(rtDate),
-          location: finalLoc,
-          competition: finalComp,
-          round: roundLabel,
-          place: placeStr,
-          swimType: 'RELAY_TEAM',
-          isOfficial: true,
-          splitContext: `"${entry.relayLetter || 'A'}" Relay`,
-          source: 'cl2_relay',
-          isDuplicate: rtDuplicate,
-          selected: !rtDuplicate && !excludedMeetCommitIds.has(rtRowId),
-        });
-      };
-
-      if (isValidTimeStr(entry.prelimTime)) {
-        pushRelayTeamRound(
-          'Prelims',
-          entry.prelimTime,
-          timeToSeconds(entry.prelimTime),
-          entry.prelimPlace,
-          'P'
-        );
-      }
-
       const effectiveRelFinals = entry.prelimTime ? entry.finalsOnlyTime : entry.finalsTime;
-      pushRelayTeamRound(
-        relayRoundName,
-        effectiveRelFinals,
-        timeToSeconds(effectiveRelFinals),
-        entry.isTimeTrial ? '' : entry.place,
-        entry.isTimeTrial ? 'TT' : 'F'
-      );
-
       if (!entry.isTimeTrial && Number(entry.place) === 1 && isValidTimeStr(effectiveRelFinals)) {
         const relaySec = timeToSeconds(effectiveRelFinals);
         if (relaySec !== null) {
@@ -3778,7 +3699,6 @@ export default function App() {
       setExcludedMeetCommitIds(new Set());
       setSimCustomOrders({});
       setSimScratchedIds(new Set());
-      setLiveMeetPlaceOverrides({});
 
       // Assign default distinct hex colors to any teams not yet configured
       const palette = [
@@ -5135,88 +5055,6 @@ export default function App() {
     setDbPage(1);
   };
 
-  // Detect duplicate or near-duplicate clusters in Committed DB (same athlete + event + time within ±2 days)
-  const duplicateDbClusters = useMemo(() => {
-    const byAthEv = new Map();
-    historicalRecords.forEach((rec) => {
-      const mAth = resolveMasterAthlete(rec.swimmerName);
-      const athKey = normalizeSwimmerKey(mAth ? mAth.canonicalName : rec.swimmerName);
-      const evKey = rec.eventKey || normalizeEventKey(rec.eventLabel);
-      const sec = Number(rec.seconds);
-      if (!athKey || !evKey || !Number.isFinite(sec) || sec <= 0) return;
-
-      const bucketKey = `${athKey}|${evKey}`;
-      if (!byAthEv.has(bucketKey)) byAthEv.set(bucketKey, []);
-      byAthEv.get(bucketKey).push({
-        rec,
-        sec,
-        dateMs: (rec.dateObj || parseFlexibleDate(rec.date))?.getTime() ?? null,
-      });
-    });
-
-    const clusters = [];
-    const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
-
-    byAthEv.forEach((items) => {
-      if (items.length < 2) return;
-      const visited = new Set();
-
-      for (let i = 0; i < items.length; i++) {
-        if (visited.has(i)) continue;
-        const seed = items[i];
-        const group = [seed];
-        visited.add(i);
-
-        for (let j = i + 1; j < items.length; j++) {
-          if (visited.has(j)) continue;
-          const cand = items[j];
-          const timeClose = Math.abs(seed.sec - cand.sec) <= 0.015;
-          if (!timeClose) continue;
-
-          const sameDateStr = (seed.rec.date || '') === (cand.rec.date || '');
-          const withinTwoDays =
-            seed.dateMs !== null &&
-            cand.dateMs !== null &&
-            Math.abs(seed.dateMs - cand.dateMs) <= TWO_DAYS_MS;
-
-          if (sameDateStr || withinTwoDays) {
-            group.push(cand);
-            visited.add(j);
-          }
-        }
-
-        if (group.length >= 2) {
-          group.sort(
-            (a, b) =>
-              String(a.rec.date || '').localeCompare(String(b.rec.date || '')) ||
-              String(a.rec.round || 'Finals').localeCompare(String(b.rec.round || 'Finals'))
-          );
-          const allExact = group.every(
-            (g) =>
-              (g.rec.date || '') === (group[0].rec.date || '') &&
-              normalizeCompKey(g.rec.competition) === normalizeCompKey(group[0].rec.competition) &&
-              (g.rec.round || 'Finals') === (group[0].rec.round || 'Finals') &&
-              String(g.rec.place || '') === String(group[0].rec.place || '')
-          );
-          clusters.push({
-            id: `dup-cluster-${group[0].rec.id}`,
-            swimmerName: group[0].rec.swimmerName,
-            eventLabel: group[0].rec.eventLabel,
-            time: group[0].rec.time,
-            isExactDuplicate: allExact,
-            records: group.map((g) => g.rec),
-          });
-        }
-      }
-    });
-
-    return clusters.sort(
-      (a, b) =>
-        Number(b.isExactDuplicate) - Number(a.isExactDuplicate) ||
-        compareByLastName(a.swimmerName, b.swimmerName)
-    );
-  }, [historicalRecords, masterRoster]);
-
   // All-Time Career Wins Leaderboard (Individual + Relay Finals Wins, optional Competition filter)
   const allTimeWinsLeaderboard = useMemo(() => {
     const activeSet = new Set(
@@ -5960,191 +5798,42 @@ export default function App() {
     const meetDate = parsedData.meetInfo.startDate || '';
     const meetLoc = [parsedData.meetInfo.city, parsedData.meetInfo.state].filter(Boolean).join(', ');
 
-    // Detect which individual events have prelim swims across the meet
-    const eventHasPrelimsMap = new Map();
+    // Build chronological event list (Individual + Relay)
+    const eventMap = new Map();
     parsedData.individualResults.forEach((r) => {
       const k = `${r.eventNumber}|${r.eventLabel}`;
-      const hasP =
-        Boolean(r.prelimTime && !['NT', 'DQ', 'SCR', 'NS'].includes(r.prelimTime)) ||
-        r.prelimPlace !== null;
-      if (hasP) eventHasPrelimsMap.set(k, true);
-    });
-
-    // Build chronological event cards (splitting into Finals + Prelims cards when prelims exist)
-    const rawEventMap = new Map();
-    parsedData.individualResults.forEach((r) => {
-      const k = `${r.eventNumber}|${r.eventLabel}`;
-      if (!rawEventMap.has(k)) {
-        rawEventMap.set(k, {
+      if (!eventMap.has(k)) {
+        eventMap.set(k, {
           key: k,
           eventNumber: Number(r.eventNumber) || 999,
           eventLabel: r.eventLabel,
           genderLabel: r.genderLabel,
           course: r.course,
-          isDiving: Boolean(r.isDiving),
-          isTimeTrial: Boolean(r.isTimeTrial),
-          isSwimOff: Boolean(r.isSwimOff),
           isRelay: false,
           entries: [],
         });
       }
-      rawEventMap.get(k).entries.push(r);
+      eventMap.get(k).entries.push(r);
     });
     parsedData.relayResults.forEach((r) => {
       const k = `${r.eventNumber}|${r.eventLabel}`;
-      if (!rawEventMap.has(k)) {
-        rawEventMap.set(k, {
+      if (!eventMap.has(k)) {
+        eventMap.set(k, {
           key: k,
           eventNumber: Number(r.eventNumber) || 999,
           eventLabel: r.eventLabel,
           genderLabel: r.genderLabel,
           course: r.course,
-          isDiving: false,
-          isTimeTrial: Boolean(r.isTimeTrial),
-          isSwimOff: false,
           isRelay: true,
           entries: [],
         });
       }
-      rawEventMap.get(k).entries.push(r);
+      eventMap.get(k).entries.push(r);
     });
 
-    const orderedBaseEvents = Array.from(rawEventMap.values()).sort(
+    const orderedEvents = Array.from(eventMap.values()).sort(
       (a, b) => a.eventNumber - b.eventNumber
     );
-
-    const orderedCards = [];
-    orderedBaseEvents.forEach((evGrp) => {
-      if (evGrp.isRelay) {
-        orderedCards.push({
-          ...evGrp,
-          cardKey: `${evGrp.key}-relays`,
-          roundTag: evGrp.isTimeTrial ? 'Time Trial' : '',
-          isPrelimCard: false,
-          hasSubHeaders: false,
-        });
-        return;
-      }
-
-      const hasPrelims =
-        Boolean(eventHasPrelimsMap.get(evGrp.key)) && !evGrp.isSwimOff && !evGrp.isTimeTrial;
-
-      if (!hasPrelims) {
-        const swims = evGrp.entries.map((r) => {
-          const rowIsDq = ['DQ', 'SCR', 'NS'].includes(String(r.finalsTime || '').toUpperCase());
-          return {
-            ...r,
-            displayId: r.id,
-            displayRound: r.isSwimOff ? 'Swim-Off' : r.isTimeTrial ? 'Time Trial' : 'Finals',
-            displayPlace: rowIsDq || r.isTimeTrial || r.isSwimOff ? null : r.place,
-            displayTime: r.finalsTime,
-            displaySeconds: rowIsDq ? Infinity : r.timeSeconds,
-            displayHeat: r.heat,
-            displayLane: r.lane,
-            displayPoints: rowIsDq || r.isSwimOff || r.isTimeTrial ? 0 : r.points,
-            displaySplits: r.splits || [],
-            isDqRow: rowIsDq,
-            finalTierRank: 1,
-            finalTierLabel: '',
-          };
-        });
-        orderedCards.push({
-          ...evGrp,
-          cardKey: `${evGrp.key}-finals`,
-          roundTag: evGrp.isSwimOff ? 'Swim-Off' : evGrp.isTimeTrial ? 'Time Trial' : '',
-          isPrelimCard: false,
-          hasSubHeaders: false,
-          entries: swims,
-        });
-        return;
-      }
-
-      // 1. FINALS CARD
-      const maxFinalHeat = evGrp.entries.reduce((maxH, r) => {
-        const hasF = Boolean(r.finalsOnlyTime && !['NT', 'DQ', 'SCR', 'NS'].includes(r.finalsOnlyTime));
-        if (!hasF) return maxH;
-        const h = parseInt(r.heat, 10);
-        return !Number.isNaN(h) && h > maxH ? h : maxH;
-      }, 0);
-
-      const finalsSwims = evGrp.entries
-        .filter((r) => Boolean(r.finalsOnlyTime && !['NT', 'SCR', 'NS'].includes(r.finalsOnlyTime)))
-        .map((r) => {
-          const rowIsDq = ['DQ', 'SCR', 'NS'].includes(String(r.finalsOnlyTime || '').toUpperCase());
-          const fSec = rowIsDq ? null : timeToSeconds(r.finalsOnlyTime);
-          const tier = getFinalHeatTierInfo(r.heat, rowIsDq ? null : r.place, maxFinalHeat);
-          return {
-            ...r,
-            displayId: `${r.id}-F`,
-            displayRound: 'Finals',
-            displayPlace: rowIsDq ? null : r.place,
-            displayTime: r.finalsOnlyTime,
-            displaySeconds: fSec === null ? Infinity : fSec,
-            displayHeat: r.heat,
-            displayLane: r.lane,
-            displayPoints: rowIsDq ? 0 : r.points,
-            displaySplits:
-              r.finalsSplits && r.finalsSplits.length > 0 ? r.finalsSplits : r.splits || [],
-            isDqRow: rowIsDq,
-            finalTierRank: rowIsDq ? 999 : tier.tierRank,
-            finalTierLabel: rowIsDq ? '' : tier.label,
-          };
-        });
-
-      if (finalsSwims.length > 0) {
-        orderedCards.push({
-          ...evGrp,
-          cardKey: `${evGrp.key}-finals`,
-          roundTag: 'Finals',
-          isPrelimCard: false,
-          hasSubHeaders: maxFinalHeat >= 2,
-          entries: finalsSwims,
-        });
-      }
-
-      // 2. PRELIMS CARD
-      const prelimSwims = evGrp.entries
-        .filter(
-          (r) =>
-            Boolean(r.prelimTime && !['NT', 'SCR', 'NS'].includes(r.prelimTime)) ||
-            r.prelimPlace !== null
-        )
-        .map((r) => {
-          const rowIsDq = ['DQ', 'SCR', 'NS'].includes(String(r.prelimTime || '').toUpperCase());
-          const pSec = rowIsDq ? null : timeToSeconds(r.prelimTime);
-          return {
-            ...r,
-            displayId: `${r.id}-P`,
-            displayRound: 'Prelims',
-            displayPlace: rowIsDq ? null : r.prelimPlace,
-            displayTime: r.prelimTime || 'NT',
-            displaySeconds: pSec === null ? Infinity : pSec,
-            displayHeat: r.prelimHeat,
-            displayLane: r.prelimLane,
-            displayPoints: 0,
-            displaySplits:
-              r.prelimSplits && r.prelimSplits.length > 0
-                ? r.prelimSplits
-                : !r.finalsOnlyTime
-                ? r.splits || []
-                : [],
-            isDqRow: rowIsDq,
-            finalTierRank: 1,
-            finalTierLabel: '',
-          };
-        });
-
-      if (prelimSwims.length > 0) {
-        orderedCards.push({
-          ...evGrp,
-          cardKey: `${evGrp.key}-prelims`,
-          roundTag: 'Prelims',
-          isPrelimCard: true,
-          hasSubHeaders: false,
-          entries: prelimSwims,
-        });
-      }
-    });
 
     // Team Scoreboards HTML
     const womenScores = [...(parsedData.teamScores || [])].sort(
@@ -6309,55 +5998,29 @@ export default function App() {
         : '';
 
     // Event Cards HTML
-    const eventsHtml = orderedCards
+    const eventsHtml = orderedEvents
       .map((evGrp) => {
         const sortedEntries = [...evGrp.entries].sort((a, b) => {
-          if (evGrp.isRelay) {
-            const pA = a.place ?? 9999;
-            const pB = b.place ?? 9999;
-            if (pA !== pB) return pA - pB;
-            return (a.timeSeconds ?? Infinity) - (b.timeSeconds ?? Infinity);
-          }
-          if (Boolean(a.isDqRow) !== Boolean(b.isDqRow)) return a.isDqRow ? 1 : -1;
-          if (!evGrp.isPrelimCard && a.finalTierRank !== b.finalTierRank) {
-            return a.finalTierRank - b.finalTierRank;
-          }
-          if (Boolean(a.isExhibition) !== Boolean(b.isExhibition)) return a.isExhibition ? 1 : -1;
-          const pA = a.displayPlace ?? 9999;
-          const pB = b.displayPlace ?? 9999;
+          const pA = a.place ?? 9999;
+          const pB = b.place ?? 9999;
           if (pA !== pB) return pA - pB;
-          if (evGrp.isDiving) {
-            const sA = Number.isFinite(a.displaySeconds) ? a.displaySeconds : -Infinity;
-            const sB = Number.isFinite(b.displaySeconds) ? b.displaySeconds : -Infinity;
-            return sB - sA;
-          }
-          return (a.displaySeconds ?? Infinity) - (b.displaySeconds ?? Infinity);
+          return (a.timeSeconds ?? Infinity) - (b.timeSeconds ?? Infinity);
         });
         const validTimes = sortedEntries
-          .map((e) => (evGrp.isRelay ? e.timeSeconds : e.displaySeconds))
+          .map((e) => e.timeSeconds)
           .filter((t) => Number.isFinite(t));
-        const fastestSec =
-          validTimes.length > 0
-            ? evGrp.isDiving
-              ? Math.max(...validTimes)
-              : Math.min(...validTimes)
-            : Infinity;
+        const fastestSec = validTimes.length > 0 ? Math.min(...validTimes) : Infinity;
 
         const rowsHtml = sortedEntries
-          .map((row, rowIdx) => {
+          .map((row) => {
             const teamHex = getTeamHexColor(row.teamCode, row.teamName);
-            const rowSec = evGrp.isRelay ? row.timeSeconds : row.displaySeconds;
             const behindSec =
-              Number.isFinite(rowSec) && Number.isFinite(fastestSec)
-                ? evGrp.isDiving
-                  ? fastestSec - rowSec
-                  : rowSec - fastestSec
+              Number.isFinite(row.timeSeconds) && Number.isFinite(fastestSec)
+                ? row.timeSeconds - fastestSec
                 : Infinity;
             const behindLabel = Number.isFinite(behindSec)
               ? behindSec < 0.005
-                ? '<span class="tag-winner">Leader</span>'
-                : evGrp.isDiving
-                ? `-${behindSec.toFixed(2)} pts`
+                ? '<span class="tag-winner">Winner</span>'
                 : `+${behindSec.toFixed(2)}s`
               : '—';
 
@@ -6451,27 +6114,21 @@ export default function App() {
             // Individual Swim Row
             const dispName = formatSwimmerDisplay(row.swimmerName, row.preferredFirst);
             const tags = isPrimary
-              ? benchmarkIndex.evaluateSwim(
-                  dispName,
-                  row.eventLabel,
-                  row.displayTime,
-                  row.classYear
-                )
+              ? benchmarkIndex.evaluateSwim(dispName, row.eventLabel, row.finalsTime, row.classYear)
               : [];
-            const hitStds = evaluateStandardsForSwim(row.eventLabel, row.displayTime);
+            const hitStds = evaluateStandardsForSwim(row.eventLabel, row.finalsTime);
             const badgesHtml = [
               ...tags.map((t) => `<span class="badge badge-rec">${escapeHtml(t.label)}</span>`),
               ...hitStds.map((s) => `<span class="badge badge-std">${escapeHtml(s.label)}</span>`),
             ].join('');
 
-            const rowSplits = row.displaySplits || [];
-            const hasSplits = rowSplits.length > 0;
-            const detailId = `det-${escapeHtml(row.displayId || row.id)}`;
+            const hasSplits = row.splits && row.splits.length > 0;
+            const detailId = `det-${escapeHtml(row.id)}`;
             let drawerHtml = '';
 
             if (hasSplits) {
               const analysis = calculateSplitBreakdown(
-                rowSplits,
+                row.splits,
                 row.distance,
                 row.splitInterval,
                 row.splitType
@@ -6527,7 +6184,7 @@ export default function App() {
               drawerHtml = `<tr id="${detailId}" class="split-drawer hidden">
                 <td colspan="7">
                   <div class="drawer-box">
-                    <div class="drawer-title">${escapeHtml(row.displayRound)} Split Breakdown (${
+                    <div class="drawer-title">Split Breakdown (${
                       analysis.stats?.interval || 50
                     }y Intervals) — ${escapeHtml(dispName)}</div>
                     ${barsHtml}
@@ -6547,113 +6204,72 @@ export default function App() {
               </tr>`;
             }
 
-            const prevTierLabel =
-              rowIdx > 0 ? sortedEntries[rowIdx - 1].finalTierLabel : '';
-            const showTierBanner =
-              evGrp.hasSubHeaders &&
-              Boolean(row.finalTierLabel) &&
-              row.finalTierLabel !== prevTierLabel;
-
-            const tierBannerHtml = showTierBanner
-              ? `<tr class="tier-row"><td colspan="7">${escapeHtml(row.finalTierLabel)}</td></tr>`
-              : '';
-
-            const placeCellHtml = row.isDqRow
-              ? '<span class="badge-dq">DQ</span>'
-              : row.isExhibition
-              ? '<span class="badge-exh">EXH</span>'
-              : row.displayPlace
-              ? `<span class="place-badge p-${row.displayPlace}">${row.displayPlace}</span>`
-              : '—';
-
-            const deltaHtml = (() => {
-              if (
-                evGrp.isPrelimCard ||
-                evGrp.isDiving ||
-                row.isDqRow ||
-                !Number.isFinite(row.displaySeconds) ||
-                !Number.isFinite(row.prelimSeconds)
-              ) {
-                return '';
-              }
-              const delta = row.displaySeconds - row.prelimSeconds;
-              const isSame = Math.abs(delta) < 0.005;
-              const isDrop = delta <= -0.005;
-              const colorStyle = isSame
-                ? 'color:#94a3b8'
-                : isDrop
-                ? 'color:#059669'
-                : 'color:#dc2626';
-              const label = isSame
-                ? '0.00s'
-                : `${isDrop ? '' : '+'}${delta.toFixed(2)}s`;
-              return `<div title="Prelims: ${escapeHtml(
-                row.prelimTime
-              )}" style="font-size:0.7rem;font-weight:700;margin-top:2px;${colorStyle}">${escapeHtml(
-                label
-              )}</div>`;
-            })();
-
-            return `${tierBannerHtml}<tr class="res-row ${hasSplits ? 'clickable' : ''}" data-team="${escapeHtml(
+            return `<tr class="res-row ${hasSplits ? 'clickable' : ''}" data-team="${escapeHtml(
               row.teamCode
             )}" style="border-left:4px solid ${escapeHtml(teamHex)}" ${
               hasSplits ? `onclick="toggleSplitRow('${detailId}', this)"` : ''
             }>
-              <td class="center">${placeCellHtml}</td>
+              <td class="center">${
+                row.place ? `<span class="place-badge p-${row.place}">${row.place}</span>` : '—'
+              }</td>
               <td>
                 <div class="sw-name">${escapeHtml(dispName)} ${badgesHtml}</div>
                 <div class="sw-sub">${row.classYear ? `Class: ${escapeHtml(row.classYear)} • ` : ''}${
-              row.displayHeat ? `Heat ${escapeHtml(row.displayHeat)}` : ''
-            }${row.displayHeat && row.displayLane ? ' • ' : ''}${
-              row.displayLane ? `Lane ${escapeHtml(row.displayLane)}` : ''
+              row.heat ? `Heat ${escapeHtml(row.heat)}` : ''
+            }${row.heat && row.lane ? ' • ' : ''}${
+              row.lane ? `Lane ${escapeHtml(row.lane)}` : ''
             }</div>
               </td>
               <td>${escapeHtml(row.teamName)}</td>
               <td class="mono right">
-                <div><strong>${escapeHtml(row.displayTime)}</strong></div>
-                ${deltaHtml}
+                <div><strong>${escapeHtml(row.finalsTime)}</strong></div>
+                ${(() => {
+                  if (
+                    row.isDiving ||
+                    row.isDq ||
+                    !Number.isFinite(row.timeSeconds) ||
+                    !Number.isFinite(row.prelimSeconds)
+                  ) {
+                    return '';
+                  }
+                  const delta = row.timeSeconds - row.prelimSeconds;
+                  const isSame = Math.abs(delta) < 0.005;
+                  const isDrop = delta <= -0.005;
+                  const colorStyle = isSame
+                    ? 'color:#94a3b8'
+                    : isDrop
+                    ? 'color:#059669'
+                    : 'color:#dc2626';
+                  const label = isSame
+                    ? '0.00s'
+                    : `${isDrop ? '' : '+'}${delta.toFixed(2)}s`;
+                  return `<div title="Prelims: ${escapeHtml(
+                    row.prelimTime
+                  )}" style="font-size:0.7rem;font-weight:700;margin-top:2px;${colorStyle}">${escapeHtml(
+                    label
+                  )}</div>`;
+                })()}
               </td>
               <td class="mono right">${behindLabel}</td>
-              <td class="mono center">${row.displayPoints > 0 ? row.displayPoints : '—'}</td>
+              <td class="mono center">${row.points > 0 ? row.points : '—'}</td>
               <td class="right">${
                 hasSplits
-                  ? `<button type="button" class="split-btn">Splits (${rowSplits.length}) ▾</button>`
+                  ? `<button type="button" class="split-btn">Splits (${row.splits.length}) ▾</button>`
                   : '<span class="muted">—</span>'
               }</td>
             </tr>${drawerHtml}`;
           })
           .join('');
 
-        const roundPillHtml = evGrp.roundTag
-          ? `<span class="round-pill ${evGrp.isPrelimCard ? 'round-prelim' : 'round-final'}">${escapeHtml(
-              evGrp.roundTag
-            )}</span>`
-          : '';
-
-        const timeColTitle = evGrp.isRelay
-          ? 'Finals Time'
-          : evGrp.isPrelimCard
-          ? 'Prelim Time'
-          : evGrp.roundTag === 'Swim-Off'
-          ? 'Swim-Off Time'
-          : evGrp.roundTag === 'Time Trial'
-          ? 'Time Trial'
-          : 'Finals Time';
-
         return `<section class="card event-card" data-gender="${escapeHtml(evGrp.genderLabel)}">
-          <div class="event-head ${evGrp.isPrelimCard ? 'prelim-head' : ''}">
+          <div class="event-head">
             <div class="event-title-wrap">
               <span class="ev-num">Event #${evGrp.eventNumber}</span>
               <div>
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <h3>${escapeHtml(evGrp.eventLabel)}</h3>
-                  ${roundPillHtml}
-                </div>
+                <h3>${escapeHtml(evGrp.eventLabel)}</h3>
                 <p>${sortedEntries.length} ${
           evGrp.isRelay ? 'Relay Entries' : 'Swimmers'
-        } • ${escapeHtml(evGrp.course)}${
-          evGrp.isPrelimCard ? ' • Preliminary Round (Unscored)' : ''
-        }</p>
+        } • ${escapeHtml(evGrp.course)}</p>
               </div>
             </div>
             <button type="button" class="expand-ev-btn" onclick="toggleEventSplits(this)">Toggle Event Splits</button>
@@ -6665,7 +6281,7 @@ export default function App() {
                   <th class="center" style="width:64px">Place</th>
                   <th>${evGrp.isRelay ? 'Relay Squad' : 'Swimmer'}</th>
                   <th>Team</th>
-                  <th class="right">${timeColTitle}</th>
+                  <th class="right">Finals Time</th>
                   <th class="right">Behind</th>
                   <th class="center" style="width:60px">Pts</th>
                   <th class="right" style="width:115px">Details</th>
@@ -6802,26 +6418,6 @@ export default function App() {
     .win-events { margin: 6px 0 0; padding-left: 16px; font-size: 0.78rem; color: #334155; }
     .event-head {
       background: var(--navy); color: #fff; padding: 12px 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
-    }
-    .event-head.prelim-head { background: #1e293b; }
-    .round-pill {
-      font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;
-      padding: 2px 9px; border-radius: 999px;
-    }
-    .round-final { background: rgba(16, 185, 129, 0.22); color: #a7f3d0; border: 1px solid rgba(52, 211, 153, 0.35); }
-    .round-prelim { background: rgba(99, 102, 241, 0.25); color: #c7d2fe; border: 1px solid rgba(129, 140, 248, 0.4); }
-    .tier-row td {
-      background: #f1f5f9; color: #334155; font-size: 0.7rem; font-weight: 800;
-      text-transform: uppercase; letter-spacing: 0.08em; padding: 6px 14px;
-      border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
-    }
-    .badge-dq {
-      display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 0.65rem; font-weight: 800;
-      background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5;
-    }
-    .badge-exh {
-      display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 0.65rem; font-weight: 800;
-      background: #e2e8f0; color: #475569; border: 1px solid #cbd5e1;
     }
     .event-title-wrap { display: flex; align-items: center; gap: 12px; }
     .ev-num {
@@ -7066,553 +6662,34 @@ export default function App() {
   // SID Post-Meet Recap Generator
   const generatedRecapText = useMemo(() => {
     if (!parsedData) return '';
-
-    const primaryTeamCode =
-      selectedTeam && selectedTeam !== 'ALL'
-        ? selectedTeam
-        : parsedData.teams.find((t) => String(t.name || '').toLowerCase().includes('gettysburg'))
-            ?.code ||
-          parsedData.teams[0]?.code ||
-          '';
-    const primaryTeamObj = parsedData.teams.find((t) => t.code === primaryTeamCode);
-    const primaryTeamName = primaryTeamObj?.name || 'Our Program';
-
-    const matchesGender = (genderVal) =>
-      recapGenderFilter === 'ALL' || String(genderVal || '') === recapGenderFilter;
-
-    const gendersToBuild =
-      recapGenderFilter === 'ALL' ? ['Women', 'Men'] : [recapGenderFilter];
-
-    const headerTag =
-      recapGenderFilter === 'ALL' ? 'COMBINED' : recapGenderFilter.toUpperCase();
+    const scoreLine = parsedData.teamScores
+      .map(
+        (t) =>
+          `${t.name}: Women ${t.womenPoints}, Men ${t.menPoints} (Total ${t.totalPoints})`
+      )
+      .join(' | ');
 
     const lines = [
-      `${parsedData.meetInfo.name.toUpperCase()} — ${headerTag} POST-MEET RECAP`,
-      `Program: ${primaryTeamName} | Date: ${parsedData.meetInfo.startDate || 'TBD'} | Location: ${
+      `${parsedData.meetInfo.name.toUpperCase()} — POST-MEET RECAP`,
+      `Date: ${parsedData.meetInfo.startDate || 'TBD'} | Location: ${
         [parsedData.meetInfo.city, parsedData.meetInfo.state].filter(Boolean).join(', ') || 'Pool'
       }`,
+      `Team Scores: ${scoreLine}`,
       '',
     ];
 
-    // 1. TEAM SCORES & EVENT-BY-EVENT RUNNING PROGRESSION (per gender)
-    lines.push('=== TEAM SCORES & RUNNING PROGRESSION ===');
-    gendersToBuild.forEach((g) => {
-      const scoreKey = g === 'Women' ? 'womenPoints' : 'menPoints';
-      const sortedTeams = [...(parsedData.teamScores || [])].sort(
-        (a, b) => (b[scoreKey] || 0) - (a[scoreKey] || 0)
-      );
-      const finalScoreStr = sortedTeams
-        .map((t) => `${t.name} ${t[scoreKey] || 0}`)
-        .join(', ');
-      lines.push(`• ${g}'s Final Score: ${finalScoreStr || 'Unscored'}`);
-
-      // Build chronological event-by-event running score for dual/tri meets
-      const evMap = new Map();
-      const collectPts = (item, isRelay) => {
-        if (item.genderLabel !== g) return;
-        if (item.isExhibition || item.isTimeTrial || item.isSwimOff) return;
-        const evNum = Number(item.eventNumber) || 999;
-        const k = `${evNum}|${item.eventLabel}`;
-        if (!evMap.has(k)) {
-          evMap.set(k, {
-            num: evNum,
-            label: item.eventLabel.replace(/^(Women|Men)\s+/i, ''),
-            isRelay,
-            ptsByTeam: new Map(),
-          });
-        }
-        const pts = Number(item.points) || 0;
-        if (pts > 0) {
-          const cur = evMap.get(k).ptsByTeam.get(item.teamCode) || 0;
-          evMap.get(k).ptsByTeam.set(item.teamCode, cur + pts);
-        }
-      };
-      parsedData.individualResults.forEach((r) => collectPts(r, false));
-      parsedData.relayResults.forEach((r) => collectPts(r, true));
-
-      const orderedEvents = Array.from(evMap.values()).sort((a, b) => a.num - b.num);
-      const runningTotals = new Map();
-      parsedData.teams.forEach((t) => runningTotals.set(t.code, 0));
-
-      const progressionSteps = [];
-      let prevLeaderCode = null;
-      const totalPossiblePts = orderedEvents.reduce((sum, ev) => {
-        let evSum = 0;
-        ev.ptsByTeam.forEach((v) => {
-          evSum += v;
-        });
-        return sum + evSum;
-      }, 0);
-      const clinchThreshold = totalPossiblePts > 0 ? Math.floor(totalPossiblePts / 2) + 1 : Infinity;
-      let clinchedNote = '';
-
-      orderedEvents.forEach((ev) => {
-        let anyPts = false;
-        ev.ptsByTeam.forEach((pts, tCode) => {
-          if (pts > 0) anyPts = true;
-          runningTotals.set(tCode, (runningTotals.get(tCode) || 0) + pts);
-        });
-        if (!anyPts) return;
-
-        const standings = parsedData.teams
-          .map((t) => ({
-            code: t.code,
-            name: t.name,
-            pts: runningTotals.get(t.code) || 0,
-          }))
-          .sort((a, b) => b.pts - a.pts);
-
-        const leader = standings[0];
-        const runnerUp = standings[1];
-        const isTied = runnerUp && leader.pts === runnerUp.pts;
-        const curLeaderCode = isTied ? 'TIE' : leader?.code;
-
-        let tag = '';
-        if (prevLeaderCode && curLeaderCode !== prevLeaderCode) {
-          tag = curLeaderCode === 'TIE' ? ' [TIED]' : ' [LEAD CHANGE]';
-        }
-        prevLeaderCode = curLeaderCode;
-
-        if (
-          !clinchedNote &&
-          parsedData.teams.length === 2 &&
-          leader &&
-          leader.pts >= clinchThreshold
-        ) {
-          clinchedNote = ` [CLINCHED by ${leader.name}]`;
-          tag += clinchedNote;
-        }
-
-        const scoreSnap = standings.map((s) => `${s.name} ${s.pts}`).join(' – ');
-        progressionSteps.push(`After ${ev.label}: ${scoreSnap}${tag}`);
-      });
-
-      if (progressionSteps.length > 0) {
-        lines.push(`  Running Progression (${g}):`);
-        progressionSteps.forEach((step) => lines.push(`    - ${step}`));
-      }
-    });
-    lines.push('');
-
-    // 2. RECORDS BROKEN & ALL-TIME TOP-10 MARKS (Primary Program)
-    const recordAndTop10Bullets = [];
-    const seenRecKeys = new Set();
-
-    const inspectSwimForRecords = (swimmerName, eventLabel, timeStr, classYear, roundTag = '') => {
-      if (!timeStr || ['NT', 'DQ', 'SCR', 'NS'].includes(String(timeStr).toUpperCase())) return;
-      const tags = benchmarkIndex.evaluateSwim(swimmerName, eventLabel, timeStr, classYear);
-      const recTags = tags.filter((t) => t.type === 'TOP10' || t.type === 'FR');
-      if (recTags.length === 0) return;
-      const dedupKey = `${normalizeSwimmerKey(swimmerName)}|${normalizeEventKey(eventLabel)}|${timeStr}`;
-      if (seenRecKeys.has(dedupKey)) return;
-      seenRecKeys.add(dedupKey);
-      const labels = recTags.map((t) => t.label).join(' & ');
-      recordAndTop10Bullets.push(
-        `• ${swimmerName}${classYear ? ` (${classYear})` : ''} — ${eventLabel}: ${timeStr}${
-          roundTag ? ` (${roundTag})` : ''
-        } [${labels}]`
-      );
-    };
-
-    parsedData.individualResults.forEach((r) => {
-      if (r.teamCode !== primaryTeamCode || !matchesGender(r.genderLabel)) return;
-      const dispName = formatSwimmerDisplay(r.swimmerName, r.preferredFirst);
-      if (r.prelimTime && !['NT', 'DQ', 'SCR', 'NS'].includes(r.prelimTime)) {
-        inspectSwimForRecords(dispName, r.eventLabel, r.prelimTime, r.classYear, 'Prelims');
-      }
-      const finTime = r.prelimTime ? r.finalsOnlyTime : r.finalsTime;
-      if (finTime && !['NT', 'DQ', 'SCR', 'NS'].includes(finTime)) {
-        inspectSwimForRecords(
-          dispName,
-          r.eventLabel,
-          finTime,
-          r.classYear,
-          r.prelimTime ? 'Finals' : ''
-        );
-      }
-    });
-
-    // Check Relay Lead-Offs & Team Relay Marks for Records / Top-10
-    parsedData.relayResults.forEach((rel) => {
-      if (rel.teamCode !== primaryTeamCode || !matchesGender(rel.genderLabel)) return;
-      const breakdown = calculateRelayLegBreakdown(rel);
-      const leadOff = breakdown.find((l) => l.legOrder === 1);
-      if (leadOff && leadOff.swimmerName && leadOff.legTotalTime !== '-') {
-        const legDist = Math.round((Number(rel.distance) || 0) / 4);
-        const legStroke = String(rel.strokeName || '').includes('Medley')
-          ? 'Backstroke'
-          : 'Freestyle';
-        const leadName = formatSwimmerDisplay(leadOff.swimmerName, leadOff.preferredFirst);
-        inspectSwimForRecords(
-          leadName,
-          `${rel.genderLabel} ${legDist} ${legStroke}`,
-          leadOff.legTotalTime,
-          leadOff.classYear,
-          `Relay Lead-Off in ${rel.eventLabel}`
-        );
-      }
-
-      if (rel.finalsTime && !['NT', 'DQ', 'SCR', 'NS'].includes(rel.finalsTime)) {
-        const legsNames = (rel.legs || [])
-          .map((l) => formatSwimmerDisplay(l.swimmerName, l.preferredFirst))
-          .join(', ');
-        inspectSwimForRecords(
-          legsNames || rel.relayTitle,
-          rel.eventLabel,
-          rel.finalsTime,
-          '',
-          `"${rel.relayLetter || 'A'}" Relay`
-        );
-      }
-    });
-
-    lines.push('=== RECORDS BROKEN & ALL-TIME TOP-10 MARKS ===');
-    if (recordAndTop10Bullets.length > 0) {
-      recordAndTop10Bullets.forEach((b) => lines.push(b));
-    } else {
-      lines.push('• None recorded in this meet.');
-    }
-    lines.push('');
-
-    // 3. QUALIFYING STANDARDS & POOL RECORDS HIT (Primary Program)
-    const standardBullets = [];
-    const seenStdKeys = new Set();
-    parsedData.individualResults.forEach((r) => {
-      if (r.teamCode !== primaryTeamCode || !matchesGender(r.genderLabel)) return;
-      const dispName = formatSwimmerDisplay(r.swimmerName, r.preferredFirst);
-      [
-        { t: r.prelimTime, rnd: 'Prelims' },
-        { t: r.prelimTime ? r.finalsOnlyTime : r.finalsTime, rnd: r.prelimTime ? 'Finals' : '' },
-      ].forEach(({ t, rnd }) => {
-        if (!t || ['NT', 'DQ', 'SCR', 'NS'].includes(String(t).toUpperCase())) return;
-        const hits = evaluateStandardsForSwim(r.eventLabel, t);
-        hits.forEach((std) => {
-          const sk = `${normalizeSwimmerKey(dispName)}|${r.eventLabel}|${std.id}|${t}`;
-          if (seenStdKeys.has(sk)) return;
-          seenStdKeys.add(sk);
-          standardBullets.push(
-            `• ${dispName} — ${r.eventLabel}: ${t}${rnd ? ` (${rnd})` : ''} [${std.label} Cut: ${
-              std.time
-            }]`
-          );
-        });
-      });
-    });
-
-    parsedData.relayResults.forEach((rel) => {
-      if (rel.teamCode !== primaryTeamCode || !matchesGender(rel.genderLabel)) return;
-      if (!rel.finalsTime || ['NT', 'DQ', 'SCR', 'NS'].includes(rel.finalsTime)) return;
-      const hits = evaluateStandardsForSwim(rel.eventLabel, rel.finalsTime);
-      hits.forEach((std) => {
-        const legsNames = (rel.legs || [])
-          .map((l) => formatSwimmerDisplay(l.swimmerName, l.preferredFirst))
-          .join(', ');
-        standardBullets.push(
-          `• ${rel.relayTitle}${legsNames ? ` (${legsNames})` : ''} — ${rel.eventLabel}: ${
-            rel.finalsTime
-          } [${std.label} Cut: ${std.time}]`
-        );
-      });
-    });
-
-    lines.push('=== QUALIFYING STANDARDS & POOL RECORDS HIT ===');
-    if (standardBullets.length > 0) {
-      standardBullets.forEach((b) => lines.push(b));
-    } else {
-      lines.push('• None hit (or no qualifying standards configured in Section 3).');
-    }
-    lines.push('');
-
-    // 4. PROGRAM EVENT WINNERS & MULTI-WIN PERFORMERS
-    const progWinnersMap = new Map();
-    parsedData.individualResults.forEach((r) => {
-      if (r.teamCode !== primaryTeamCode || !matchesGender(r.genderLabel)) return;
-      if (Number(r.place) !== 1 || r.isTimeTrial || r.isSwimOff) return;
-      const name = formatSwimmerDisplay(r.swimmerName, r.preferredFirst);
-      if (!progWinnersMap.has(name)) {
-        progWinnersMap.set(name, { name, indWins: 0, relWins: 0, events: [] });
-      }
-      const entry = progWinnersMap.get(name);
-      entry.indWins += 1;
-      entry.events.push(`${r.eventLabel} (${r.finalsTime})`);
-    });
-
-    parsedData.relayResults.forEach((rel) => {
-      if (rel.teamCode !== primaryTeamCode || !matchesGender(rel.genderLabel)) return;
-      if (Number(rel.place) !== 1 || rel.isTimeTrial) return;
-      (rel.legs || []).forEach((leg) => {
-        const name = formatSwimmerDisplay(leg.swimmerName, leg.preferredFirst);
-        if (!progWinnersMap.has(name)) {
-          progWinnersMap.set(name, { name, indWins: 0, relWins: 0, events: [] });
-        }
-        const entry = progWinnersMap.get(name);
-        entry.relWins += 1;
-        entry.events.push(`${rel.eventLabel} — Leg ${leg.legOrder} (${rel.finalsTime})`);
-      });
-    });
-
-    const progWinnersList = Array.from(progWinnersMap.values()).sort(
-      (a, b) =>
-        b.indWins + b.relWins - (a.indWins + a.relWins) ||
-        b.indWins - a.indWins ||
-        compareByLastName(a.name, b.name)
-    );
-
-    lines.push(`=== ${primaryTeamName.toUpperCase()} EVENT WINNERS & TOP PERFORMERS ===`);
-    if (progWinnersList.length > 0) {
-      progWinnersList.forEach((a) => {
+    if (winSummary.athletes.length > 0) {
+      lines.push('EVENT WINNERS & MULTI-WIN LEADERS:');
+      winSummary.athletes.forEach((a) => {
         const tot = a.indWins + a.relWins;
         lines.push(
-          `• ${a.name} — ${tot} Win${tot > 1 ? 's' : ''} (${a.indWins}I / ${
-            a.relWins
-          }R): ${a.events.join('; ')}`
+          `• ${a.name} (${a.teamName}) — ${tot} Win${tot > 1 ? 's' : ''} (${a.indWins}I / ${a.relWins}R): ${a.events.join('; ')}`
         );
       });
-    } else {
-      lines.push('• No 1st-place finishes recorded.');
-    }
-    lines.push('');
-
-    // 5. EVENT SWEEPS (1-2 / 1-2-3) & CLOSE FINISHES (<= 0.25s)
-    const sweepAndCloseBullets = [];
-    const indByEvent = new Map();
-    parsedData.individualResults.forEach((r) => {
-      if (!matchesGender(r.genderLabel) || r.isTimeTrial || r.isSwimOff || r.isDq) return;
-      const k = `${Number(r.eventNumber) || 999}|${r.eventLabel}`;
-      if (!indByEvent.has(k)) indByEvent.set(k, []);
-      indByEvent.get(k).push(r);
-    });
-
-    Array.from(indByEvent.entries())
-      .sort((a, b) => Number(a[0].split('|')[0]) - Number(b[0].split('|')[0]))
-      .forEach(([, swims]) => {
-        const placed = swims
-          .filter((s) => typeof s.place === 'number' && s.place > 0)
-          .sort((a, b) => a.place - b.place);
-        if (placed.length < 2) return;
-
-        const first = placed[0];
-        const second = placed[1];
-        const third = placed[2];
-
-        // Check 1-2-3 or 1-2 sweep by primary program
-        if (first.teamCode === primaryTeamCode && second.teamCode === primaryTeamCode) {
-          if (third && third.teamCode === primaryTeamCode) {
-            const ptsSum = (first.points || 0) + (second.points || 0) + (third.points || 0);
-            sweepAndCloseBullets.push(
-              `• 1-2-3 SWEEP in ${first.eventLabel}: 1. ${formatSwimmerDisplay(
-                first.swimmerName,
-                first.preferredFirst
-              )} (${first.finalsTime}), 2. ${formatSwimmerDisplay(
-                second.swimmerName,
-                second.preferredFirst
-              )} (${second.finalsTime}), 3. ${formatSwimmerDisplay(
-                third.swimmerName,
-                third.preferredFirst
-              )} (${third.finalsTime})${ptsSum > 0 ? ` [+${ptsSum} pts]` : ''}`
-            );
-          } else {
-            const ptsSum = (first.points || 0) + (second.points || 0);
-            sweepAndCloseBullets.push(
-              `• 1-2 FINISH in ${first.eventLabel}: 1. ${formatSwimmerDisplay(
-                first.swimmerName,
-                first.preferredFirst
-              )} (${first.finalsTime}), 2. ${formatSwimmerDisplay(
-                second.swimmerName,
-                second.preferredFirst
-              )} (${second.finalsTime})${ptsSum > 0 ? ` [+${ptsSum} pts]` : ''}`
-            );
-          }
-        }
-
-        // Check close touch-out finish (<= 0.25s) involving our program
-        if (
-          isFinite(first.timeSeconds) &&
-          isFinite(second.timeSeconds) &&
-          (first.teamCode === primaryTeamCode || second.teamCode === primaryTeamCode)
-        ) {
-          const margin = Math.abs(second.timeSeconds - first.timeSeconds);
-          if (margin <= 0.25) {
-            const wonByOurs = first.teamCode === primaryTeamCode;
-            sweepAndCloseBullets.push(
-              `• CLOSE FINISH (${margin.toFixed(2)}s) in ${first.eventLabel}: ${
-                wonByOurs ? `${primaryTeamName} win` : `${primaryTeamName} runner-up`
-              } — 1. ${formatSwimmerDisplay(first.swimmerName, first.preferredFirst)} (${
-                first.teamName
-              }, ${first.finalsTime}) vs. 2. ${formatSwimmerDisplay(
-                second.swimmerName,
-                second.preferredFirst
-              )} (${second.teamName}, ${second.finalsTime})`
-            );
-          }
-        }
-      });
-
-    // Also check close finishes in relays (<= 0.25s)
-    const relByEvent = new Map();
-    parsedData.relayResults.forEach((rel) => {
-      if (!matchesGender(rel.genderLabel) || rel.isTimeTrial || rel.isDq) return;
-      const k = `${Number(rel.eventNumber) || 999}|${rel.eventLabel}`;
-      if (!relByEvent.has(k)) relByEvent.set(k, []);
-      relByEvent.get(k).push(rel);
-    });
-    relByEvent.forEach((rels) => {
-      const placed = rels
-        .filter((r) => typeof r.place === 'number' && r.place > 0)
-        .sort((a, b) => a.place - b.place);
-      if (placed.length < 2) return;
-      const [r1, r2] = placed;
-      if (
-        isFinite(r1.timeSeconds) &&
-        isFinite(r2.timeSeconds) &&
-        (r1.teamCode === primaryTeamCode || r2.teamCode === primaryTeamCode)
-      ) {
-        const margin = Math.abs(r2.timeSeconds - r1.timeSeconds);
-        if (margin <= 0.25) {
-          sweepAndCloseBullets.push(
-            `• CLOSE RELAY FINISH (${margin.toFixed(2)}s) in ${r1.eventLabel}: 1. ${
-              r1.relayTitle
-            } (${r1.finalsTime}) vs. 2. ${r2.relayTitle} (${r2.finalsTime})`
-          );
-        }
-      }
-    });
-
-    lines.push('=== SWEEPS & CLOSE FINISHES (≤ 0.25s) ===');
-    if (sweepAndCloseBullets.length > 0) {
-      sweepAndCloseBullets.forEach((b) => lines.push(b));
-    } else {
-      lines.push('• No 1-2 sweeps or ≤ 0.25s touch-out finishes recorded.');
-    }
-    lines.push('');
-
-    // 6. PERSONAL & SEASON BESTS (GROUPED BY ATHLETE — Primary Program)
-    const pbSbByAthlete = new Map();
-    parsedData.individualResults.forEach((r) => {
-      if (r.teamCode !== primaryTeamCode || !matchesGender(r.genderLabel)) return;
-      const dispName = formatSwimmerDisplay(r.swimmerName, r.preferredFirst);
-      const roundsToCheck = [];
-      if (r.prelimTime && !['NT', 'DQ', 'SCR', 'NS'].includes(r.prelimTime)) {
-        roundsToCheck.push({ timeStr: r.prelimTime, roundLbl: 'Prelims' });
-      }
-      const finStr = r.prelimTime ? r.finalsOnlyTime : r.finalsTime;
-      if (finStr && !['NT', 'DQ', 'SCR', 'NS'].includes(finStr)) {
-        roundsToCheck.push({ timeStr: finStr, roundLbl: r.prelimTime ? 'Finals' : '' });
-      }
-
-      roundsToCheck.forEach(({ timeStr, roundLbl }) => {
-        const tags = benchmarkIndex.evaluateSwim(dispName, r.eventLabel, timeStr, r.classYear);
-        const bestTag = tags.find((t) => t.type === 'PB' || t.type === 'SB');
-        if (!bestTag) return;
-
-        if (!pbSbByAthlete.has(dispName)) {
-          pbSbByAthlete.set(dispName, {
-            name: dispName,
-            classYear: r.classYear || '',
-            items: new Map(),
-          });
-        }
-        const shortEv = r.eventLabel.replace(/^(Women|Men)\s+/i, '');
-        const itemKey = `${shortEv}|${roundLbl}`;
-        pbSbByAthlete
-          .get(dispName)
-          .items.set(itemKey, `${shortEv}: ${timeStr}${roundLbl ? ` ${roundLbl}` : ''} (${bestTag.label})`);
-      });
-    });
-
-    const groupedBestAthletes = Array.from(pbSbByAthlete.values()).sort((a, b) =>
-      compareByLastName(a.name, b.name)
-    );
-
-    lines.push(`=== ${primaryTeamName.toUpperCase()} PERSONAL & SEASON BESTS (BY ATHLETE) ===`);
-    if (groupedBestAthletes.length > 0) {
-      groupedBestAthletes.forEach((ath) => {
-        const marks = Array.from(ath.items.values());
-        lines.push(
-          `• ${ath.name}${ath.classYear ? ` (${ath.classYear})` : ''} [${marks.length}]: ${marks.join(
-            '; '
-          )}`
-        );
-      });
-    } else {
-      lines.push('• No new career PBs or season bests vs. committed database.');
-    }
-    lines.push('');
-
-    // 7. OPPONENT MULTI-EVENT WINNERS
-    const oppWinnersMap = new Map();
-    parsedData.individualResults.forEach((r) => {
-      if (r.teamCode === primaryTeamCode || !matchesGender(r.genderLabel)) return;
-      if (Number(r.place) !== 1 || r.isTimeTrial || r.isSwimOff) return;
-      const name = formatSwimmerDisplay(r.swimmerName, r.preferredFirst);
-      const key = `${r.teamCode}|${name}`;
-      if (!oppWinnersMap.has(key)) {
-        oppWinnersMap.set(key, {
-          name,
-          teamName: r.teamName,
-          indWins: 0,
-          relWins: 0,
-          events: [],
-        });
-      }
-      const entry = oppWinnersMap.get(key);
-      entry.indWins += 1;
-      entry.events.push(`${r.eventLabel} (${r.finalsTime})`);
-    });
-
-    parsedData.relayResults.forEach((rel) => {
-      if (rel.teamCode === primaryTeamCode || !matchesGender(rel.genderLabel)) return;
-      if (Number(rel.place) !== 1 || rel.isTimeTrial) return;
-      (rel.legs || []).forEach((leg) => {
-        const name = formatSwimmerDisplay(leg.swimmerName, leg.preferredFirst);
-        const key = `${rel.teamCode}|${name}`;
-        if (!oppWinnersMap.has(key)) {
-          oppWinnersMap.set(key, {
-            name,
-            teamName: rel.teamName,
-            indWins: 0,
-            relWins: 0,
-            events: [],
-          });
-        }
-        const entry = oppWinnersMap.get(key);
-        entry.relWins += 1;
-        entry.events.push(`${rel.eventLabel} — Leg ${leg.legOrder} (${rel.finalsTime})`);
-      });
-    });
-
-    const oppMultiWinners = Array.from(oppWinnersMap.values())
-      .filter((a) => a.indWins + a.relWins >= 2)
-      .sort(
-        (a, b) =>
-          b.indWins + b.relWins - (a.indWins + a.relWins) ||
-          b.indWins - a.indWins ||
-          compareByLastName(a.name, b.name)
-      );
-
-    lines.push('=== OPPONENT MULTI-EVENT WINNERS (2+ WINS) ===');
-    if (oppMultiWinners.length > 0) {
-      oppMultiWinners.forEach((a) => {
-        const tot = a.indWins + a.relWins;
-        lines.push(
-          `• ${a.name} (${a.teamName}) — ${tot} Wins (${a.indWins}I / ${
-            a.relWins
-          }R): ${a.events.join('; ')}`
-        );
-      });
-    } else {
-      lines.push('• No opponent swimmers won multiple events.');
     }
 
     return lines.join('\n');
-  }, [
-    parsedData,
-    selectedTeam,
-    recapGenderFilter,
-    benchmarkIndex,
-    qualStandards,
-    showPoolRecordBadges,
-  ]);
+  }, [parsedData, winSummary]);
 
   const handleCopyRecap = () => {
     navigator.clipboard.writeText(generatedRecapText).then(() => {
@@ -7791,155 +6868,6 @@ export default function App() {
       ),
     [masterRoster]
   );
-
-  const currentSeasonInfo = useMemo(() => {
-    const start = getCurrentSeasonStart();
-    const startYr = start.getFullYear();
-    const endShort = String(startYr + 1).slice(-2);
-    return {
-      start,
-      label: `${startYr}–${endShort}`,
-      isCurrentSeasonDate: (rawDate, dateObj = null) => {
-        const d = dateObj || parseFlexibleDate(rawDate);
-        return Boolean(d && d >= start);
-      },
-    };
-  }, []);
-
-  // Live Running Dual-Meet Team Scores & Earlier-Event Finishes (Official .CL2 + 1-Tap Place Overrides)
-  const liveMeetTracker = useMemo(() => {
-    if (!parsedData) {
-      return {
-        teamScores: [],
-        liveTapCount: 0,
-        earlierFinishesBySwimmer: new Map(),
-      };
-    }
-
-    const indPtsTable = simScoringFormat === 'DUAL_6' ? [6, 4, 3, 2, 1] : [9, 4, 3, 2, 1];
-    const relPtsTable = simScoringFormat === 'DUAL_6' ? [8, 4, 2] : [11, 4, 2];
-
-    const scoreMap = new Map();
-    parsedData.teams.forEach((t) => {
-      scoreMap.set(t.code, {
-        code: t.code,
-        name: t.name,
-        women: 0,
-        men: 0,
-        total: 0,
-      });
-    });
-
-    const addPts = (teamCode, gender, pts) => {
-      if (!pts || pts <= 0) return;
-      if (!scoreMap.has(teamCode)) {
-        scoreMap.set(teamCode, { code: teamCode, name: teamCode, women: 0, men: 0, total: 0 });
-      }
-      const obj = scoreMap.get(teamCode);
-      if (gender === 'Women') obj.women += pts;
-      else if (gender === 'Men') obj.men += pts;
-      obj.total += pts;
-    };
-
-    const earlierFinishesBySwimmer = new Map();
-    const recordEarlierFinish = (swKey, eventNum, eventLabel, placeNum) => {
-      if (!swKey || placeNum < 1 || placeNum > 3) return;
-      if (!earlierFinishesBySwimmer.has(swKey)) {
-        earlierFinishesBySwimmer.set(swKey, []);
-      }
-      earlierFinishesBySwimmer.get(swKey).push({
-        eventNumber: Number(eventNum) || 999,
-        eventLabel,
-        place: placeNum,
-      });
-    };
-
-    const getEffectivePlace = (entry) => {
-      if (entry.isDq) return 'DQ';
-      if (typeof entry.place === 'number' && entry.place > 0) return String(entry.place);
-      return liveMeetPlaceOverrides[entry.id] || '';
-    };
-
-    const eventBuckets = new Map();
-    const pushBucketEntry = (entry, isRelay) => {
-      if (entry.isExhibition || entry.isTimeTrial || entry.isSwimOff) return;
-      const effPlace = getEffectivePlace(entry);
-      if (!effPlace) return;
-
-      const k = `${entry.eventNumber}|${entry.eventLabel}`;
-      if (!eventBuckets.has(k)) {
-        eventBuckets.set(k, {
-          eventNumber: Number(entry.eventNumber) || 999,
-          eventLabel: entry.eventLabel,
-          gender: entry.genderLabel,
-          isRelay,
-          items: [],
-        });
-      }
-      eventBuckets.get(k).items.push({ entry, effPlace });
-    };
-
-    parsedData.individualResults.forEach((r) => pushBucketEntry(r, false));
-    parsedData.relayResults.forEach((r) => pushBucketEntry(r, true));
-
-    eventBuckets.forEach((bucket) => {
-      const hasOfficialPts = bucket.items.some((it) => Number(it.entry.points) > 0);
-      if (hasOfficialPts) {
-        bucket.items.forEach(({ entry, effPlace }) => {
-          addPts(entry.teamCode, bucket.gender, Number(entry.points) || 0);
-          const pNum = parseInt(effPlace, 10);
-          if (!bucket.isRelay && !Number.isNaN(pNum)) {
-            const disp = formatSwimmerDisplay(entry.swimmerName, entry.preferredFirst);
-            const m = resolveMasterAthlete(disp);
-            recordEarlierFinish(
-              normalizeSwimmerKey(m ? m.canonicalName : disp),
-              bucket.eventNumber,
-              bucket.eventLabel,
-              pNum
-            );
-          }
-        });
-        return;
-      }
-
-      // Score from live-tapped or placed entries using dual-meet scoring rules
-      const validPlaced = bucket.items
-        .filter((it) => /^\d+$/.test(it.effPlace))
-        .map((it) => ({ ...it, placeNum: parseInt(it.effPlace, 10) }))
-        .sort((a, b) => a.placeNum - b.placeNum);
-
-      const maxPerTeam = bucket.isRelay ? 2 : 3;
-      const ptsScale = bucket.isRelay ? relPtsTable : indPtsTable;
-      const teamCounts = new Map();
-      let slotIdx = 0;
-
-      validPlaced.forEach(({ entry, placeNum }) => {
-        if (!bucket.isRelay) {
-          const disp = formatSwimmerDisplay(entry.swimmerName, entry.preferredFirst);
-          const m = resolveMasterAthlete(disp);
-          recordEarlierFinish(
-            normalizeSwimmerKey(m ? m.canonicalName : disp),
-            bucket.eventNumber,
-            bucket.eventLabel,
-            placeNum
-          );
-        }
-
-        const cnt = teamCounts.get(entry.teamCode) || 0;
-        if (cnt < maxPerTeam && slotIdx < ptsScale.length) {
-          addPts(entry.teamCode, bucket.gender, ptsScale[slotIdx]);
-          teamCounts.set(entry.teamCode, cnt + 1);
-          slotIdx += 1;
-        }
-      });
-    });
-
-    return {
-      teamScores: Array.from(scoreMap.values()).sort((a, b) => b.total - a.total),
-      liveTapCount: Object.keys(liveMeetPlaceOverrides).length,
-      earlierFinishesBySwimmer,
-    };
-  }, [parsedData, liveMeetPlaceOverrides, simScoringFormat, masterRoster]);
 
   // ============================================================================
   // RENDER
@@ -8418,469 +7346,338 @@ export default function App() {
 
                     <div className="flex flex-wrap items-center gap-2">
                       <button
-                        type="button"
-                        onClick={() => setShowDbDuplicateScanner((prev) => !prev)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
-                          showDbDuplicateScanner
-                            ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
-                            : duplicateDbClusters.length > 0
-                            ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
-                            : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-                        }`}
+                        onClick={() => handleStageHistoryText(pasteSheetText)}
+                        disabled={!pasteSheetText.trim()}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-white transition cursor-pointer"
                       >
-                        <AlertCircle className="w-3.5 h-3.5" />
-                        <span>
-                          {showDbDuplicateScanner
-                            ? 'Hide Duplicate Scanner'
-                            : `Find Duplicates (${duplicateDbClusters.length})`}
-                        </span>
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
+                        Stage & Reconcile Rows
                       </button>
-                      {selectedDbIds.size > 0 && (
+                      {stagedHistoryRows.length > 0 && (
                         <button
-                          type="button"
-                          onClick={() => setPendingDbDeleteIds(Array.from(selectedDbIds))}
-                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-500 text-white cursor-pointer"
+                          onClick={() => setStagedHistoryRows([])}
+                          className="px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
                         >
-                          Delete Selected ({selectedDbIds.size})
+                          Clear Staging
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={handleExportMasterCsv}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
-                      >
-                        <Download className="w-3.5 h-3.5 text-cyan-400" />
-                        Export CSV
-                      </button>
                     </div>
                   </div>
 
-                  {/* Duplicate & Conflict Scanner Panel */}
-                  {showDbDuplicateScanner && (
-                    <div className="bg-amber-50/75 border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-4">
+                  {/* Unmatched Master List Reconciliation Panel */}
+                  {(stagingUnmatched.athletes.length > 0 ||
+                    stagingUnmatched.competitions.length > 0 ||
+                    stagingUnmatched.events.length > 0) && (
+                    <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <h3 className="text-sm font-extrabold text-amber-950 flex items-center gap-1.5">
-                            <AlertCircle className="w-4 h-4 text-amber-700" />
-                            Duplicate &amp; Near-Match Cleanup ({duplicateDbClusters.length} Cluster
-                            {duplicateDbClusters.length === 1 ? '' : 's'})
+                            <Link2 className="w-4 h-4 text-amber-700" />
+                            Master List Reconciliation ({stagingUnmatched.athletes.length} Athletes,{' '}
+                            {stagingUnmatched.competitions.length} Competitions,{' '}
+                            {stagingUnmatched.events.length} Events)
                           </h3>
                           <p className="text-xs text-amber-800 mt-0.5">
-                            Groups swims sharing the same athlete, event, and time within ±2 days
-                            (catching re-imports, multi-day date shifts, or competition aliases).
+                            Map incoming names to existing Master List records as aliases or add them
+                            as new canonical entries.
                           </p>
                         </div>
+                        <button
+                          onClick={handleApplyReconciliations}
+                          className="px-4 py-2 rounded-xl text-xs font-extrabold bg-amber-600 hover:bg-amber-500 text-white shadow-sm transition cursor-pointer"
+                        >
+                          Apply Reconciliations
+                        </button>
+                      </div>
 
-                        {duplicateDbClusters.some((c) => c.isExactDuplicate) && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const extraIds = [];
-                              duplicateDbClusters.forEach((c) => {
-                                if (c.isExactDuplicate && c.records.length > 1) {
-                                  c.records.slice(1).forEach((r) => extraIds.push(r.id));
-                                }
-                              });
-                              if (extraIds.length > 0) setPendingDbDeleteIds(extraIds);
-                            }}
-                            className="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-amber-700 hover:bg-amber-600 text-white shadow-2xs transition cursor-pointer"
-                          >
-                            Stage Exact Duplicate Removals (
-                            {duplicateDbClusters.reduce(
-                              (acc, c) =>
-                                acc + (c.isExactDuplicate ? Math.max(0, c.records.length - 1) : 0),
-                              0
-                            )}
-                            )
-                          </button>
+                      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                        {stagingUnmatched.athletes.length > 0 && (
+                          <div className="bg-white rounded-xl border border-amber-200 p-3.5 space-y-2.5">
+                            <div className="text-xs font-bold uppercase text-slate-600">
+                              Unmatched Athletes
+                            </div>
+                            {stagingUnmatched.athletes.map((item) => {
+                              const selKey = `ath:${normalizeSwimmerKey(item.rawName)}`;
+                              return (
+                                <div key={selKey} className="space-y-1 text-xs">
+                                  <div className="font-bold text-slate-900">
+                                    {item.rawName}{' '}
+                                    <span className="text-slate-400 font-normal">
+                                      ({item.count} rows)
+                                    </span>
+                                  </div>
+                                  <select
+                                    value={reconcileSelections[selKey] || '__NEW__'}
+                                    onChange={(e) =>
+                                      setReconcileSelections((prev) => ({
+                                        ...prev,
+                                        [selKey]: e.target.value,
+                                      }))
+                                    }
+                                    className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                                  >
+                                    <option value="__NEW__">
+                                      + Add &quot;{item.rawName}&quot; as New ({item.inferredGender})
+                                    </option>
+                                    {masterRoster
+                                      .slice()
+                                      .sort((a, b) =>
+                                        compareByLastName(a.canonicalName, b.canonicalName)
+                                      )
+                                      .map((ath) => (
+                                        <option key={ath.id} value={ath.id}>
+                                          Alias → {ath.canonicalName} ({ath.gender})
+                                        </option>
+                                      ))}
+                                  </select>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {stagingUnmatched.competitions.length > 0 && (
+                          <div className="bg-white rounded-xl border border-amber-200 p-3.5 space-y-2.5">
+                            <div className="text-xs font-bold uppercase text-slate-600">
+                              Unmatched Competitions (Name + Date)
+                            </div>
+                            {stagingUnmatched.competitions.map((item) => {
+                              const selKey = `comp:${normalizeCompKey(item.rawName)}|${item.sampleDate}`;
+                              return (
+                                <div key={selKey} className="space-y-1 text-xs">
+                                  <div className="font-bold text-slate-900">
+                                    {item.rawName}{' '}
+                                    <span className="font-mono text-cyan-700">
+                                      [{item.sampleDate || 'No Date'}]
+                                    </span>
+                                  </div>
+                                  <select
+                                    value={reconcileSelections[selKey] || '__NEW__'}
+                                    onChange={(e) =>
+                                      setReconcileSelections((prev) => ({
+                                        ...prev,
+                                        [selKey]: e.target.value,
+                                      }))
+                                    }
+                                    className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                                  >
+                                    <option value="__NEW__">
+                                      + Add &quot;{item.rawName}&quot; ({item.sampleDate || 'Any Date'})
+                                    </option>
+                                    {masterCompetitions.map((c) => (
+                                      <option key={c.id} value={c.id}>
+                                        Alias → {c.canonicalName} ({c.date || 'Any Date'})
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {stagingUnmatched.events.length > 0 && (
+                          <div className="bg-white rounded-xl border border-amber-200 p-3.5 space-y-2.5">
+                            <div className="text-xs font-bold uppercase text-slate-600">
+                              Unmatched Events
+                            </div>
+                            {stagingUnmatched.events.map((item) => {
+                              const selKey = `ev:${item.rawEvent.toLowerCase()}|${item.genderHint}`;
+                              return (
+                                <div key={selKey} className="space-y-1 text-xs">
+                                  <div className="font-bold text-slate-900">
+                                    {item.rawEvent}{' '}
+                                    {item.genderHint ? `(${item.genderHint})` : ''}
+                                  </div>
+                                  <select
+                                    value={reconcileSelections[selKey] || ''}
+                                    onChange={(e) =>
+                                      setReconcileSelections((prev) => ({
+                                        ...prev,
+                                        [selKey]: e.target.value,
+                                      }))
+                                    }
+                                    className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                                  >
+                                    <option value="">-- Select Canonical Event --</option>
+                                    {masterEvents.map((ev) => (
+                                      <option key={ev.id} value={ev.id}>
+                                        {ev.canonicalName}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              );
+                            })}
+                          </div>
                         )}
                       </div>
-
-                      {duplicateDbClusters.length === 0 ? (
-                        <div className="bg-white border border-amber-200/80 rounded-xl p-6 text-center text-xs text-emerald-800 font-semibold flex items-center justify-center gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                          <span>
-                            No duplicate or conflicting time clusters found in your database!
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="space-y-3 max-h-[440px] overflow-y-auto pr-1">
-                          {duplicateDbClusters.map((cluster) => (
-                            <div
-                              key={cluster.id}
-                              className="bg-white border border-amber-200 rounded-xl overflow-hidden shadow-2xs"
-                            >
-                              <div className="px-4 py-2.5 bg-amber-100/70 border-b border-amber-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-extrabold text-slate-900">
-                                    {cluster.swimmerName}
-                                  </span>
-                                  <span className="text-slate-600">• {cluster.eventLabel}</span>
-                                  <span className="font-mono font-extrabold text-cyan-900">
-                                    ({cluster.time})
-                                  </span>
-                                </div>
-                                <span
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
-                                    cluster.isExactDuplicate
-                                      ? 'bg-rose-100 text-rose-800 border border-rose-300'
-                                      : 'bg-amber-200 text-amber-950'
-                                  }`}
-                                >
-                                  {cluster.isExactDuplicate
-                                    ? `Exact Duplicate (${cluster.records.length}×)`
-                                    : `Near-Match Conflict (${cluster.records.length}×)`}
-                                </span>
-                              </div>
-
-                              <div className="divide-y divide-slate-100">
-                                {cluster.records.map((rec) => {
-                                  const placeUp = String(rec.place || '').toUpperCase();
-                                  const typeBadge =
-                                    rec.swimType === 'RELAY_LEADOFF' || placeUp === 'R'
-                                      ? 'Relay Lead-Off (R)'
-                                      : rec.swimType === 'INTERMEDIATE_SPLIT' || placeUp === 'S'
-                                      ? 'Split (S)'
-                                      : rec.swimType === 'RELAY_WIN'
-                                      ? 'Relay Win'
-                                      : rec.swimType === 'RELAY_TEAM'
-                                      ? 'Relay Result'
-                                      : 'Official';
-
-                                  return (
-                                    <div
-                                      key={rec.id}
-                                      className="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs hover:bg-slate-50"
-                                    >
-                                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                        <span className="font-mono font-bold text-slate-800">
-                                          {formatDisplayDateMDY(rec.date)}
-                                        </span>
-                                        <span className="font-semibold text-slate-700">
-                                          {rec.competition || '—'}
-                                        </span>
-                                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">
-                                          {rec.round || 'Finals'}
-                                        </span>
-                                        {rec.place && (
-                                          <span className="px-2 py-0.5 rounded bg-cyan-50 text-cyan-800 font-bold text-[10px]">
-                                            Place: #{rec.place}
-                                          </span>
-                                        )}
-                                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-bold text-[10px]">
-                                          {typeBadge}
-                                        </span>
-                                        {rec.classYear && (
-                                          <span className="text-[11px] text-slate-500">
-                                            Class: {rec.classYear}
-                                          </span>
-                                        )}
-                                      </div>
-
-                                      <div className="flex items-center gap-2 shrink-0">
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            const others = cluster.records
-                                              .filter((r) => r.id !== rec.id)
-                                              .map((r) => r.id);
-                                            if (others.length > 0) {
-                                              handleDeleteDbRecords(others);
-                                            }
-                                          }}
-                                          className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer"
-                                        >
-                                          Keep Only This
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => handleDeleteDbRecords([rec.id])}
-                                          className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition cursor-pointer"
-                                        >
-                                          Delete
-                                        </button>
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
                     </div>
                   )}
 
-                  {pendingDbDeleteIds && pendingDbDeleteIds.length > 0 && (
-                    <div className="bg-red-50 border border-red-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-                      <span className="font-bold text-red-900">
-                        Permanently delete {pendingDbDeleteIds.length} record
-                        {pendingDbDeleteIds.length === 1 ? '' : 's'} from the database?
-                      </span>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteDbRecords(pendingDbDeleteIds)}
-                          className="px-3 py-1.5 rounded-lg font-bold bg-red-600 text-white cursor-pointer"
-                        >
-                          Confirm Delete
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPendingDbDeleteIds(null)}
-                          className="px-3 py-1.5 rounded-lg font-semibold bg-white border border-slate-200 cursor-pointer"
-                        >
-                          Cancel
-                        </button>
+                  {/* Staged Preview Table */}
+                  {stagedHistoryRows.length > 0 && (
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-xs font-bold text-slate-700">
+                          Staged Rows ({stagedHistoryRows.filter((r) => r.selected).length} of{' '}
+                          {stagedHistoryRows.length} selected)
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            onClick={() => handleCommitStagedRows('append')}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Append Selected to Database
+                          </button>
+                          <button
+                            onClick={() => handleCommitStagedRows('replace')}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white transition cursor-pointer"
+                          >
+                            Replace Entire Database
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="overflow-x-auto border border-slate-200 rounded-xl max-h-[420px]">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-100 text-slate-600 font-bold uppercase text-[10px] sticky top-0">
+                            <tr>
+                              <th className="py-2.5 px-3 w-10">
+                                <input
+                                  type="checkbox"
+                                  checked={
+                                    stagedHistoryRows.length > 0 &&
+                                    stagedHistoryRows.every((r) => r.selected)
+                                  }
+                                  onChange={(e) =>
+                                    setStagedHistoryRows((prev) =>
+                                      prev.map((r) => ({ ...r, selected: e.target.checked }))
+                                    )
+                                  }
+                                />
+                              </th>
+                              <th className="py-2.5 px-3">Athlete</th>
+                              <th className="py-2.5 px-3">Event</th>
+                              <th className="py-2.5 px-3">Time</th>
+                              <th className="py-2.5 px-3">Competition</th>
+                              <th className="py-2.5 px-3">Date</th>
+                              <th className="py-2.5 px-3">Classification</th>
+                              <th className="py-2.5 px-3">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {stagedHistoryRows.map((row) => (
+                              <tr
+                                key={row.id}
+                                className={row.isDuplicate ? 'bg-slate-50/70 text-slate-400' : ''}
+                              >
+                                <td className="py-2 px-3">
+                                  <input
+                                    type="checkbox"
+                                    checked={row.selected}
+                                    onChange={(e) =>
+                                      setStagedHistoryRows((prev) =>
+                                        prev.map((item) =>
+                                          item.id === row.id
+                                            ? { ...item, selected: e.target.checked }
+                                            : item
+                                        )
+                                      )
+                                    }
+                                  />
+                                </td>
+                                <td className="py-2 px-3 font-semibold text-slate-800">
+                                  <div>{row.swimmerName}</div>
+                                  {row.classYear && (
+                                    <span className="text-[10px] text-slate-500 font-normal">
+                                      Class: {row.classYear}
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-2 px-3">{row.eventLabel}</td>
+                                <td className="py-2 px-3 font-mono font-bold">
+                                  {row.time}
+                                  {row.place && (
+                                    <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-[10px] text-slate-600">
+                                      #{row.place}
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-2 px-3">
+                                  {row.competition || '—'}
+                                  {row.round === 'Prelims' && (
+                                    <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                      Prelims (SF)
+                                    </span>
+                                  )}
+                                  {row.round === 'Time Trial' && (
+                                    <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">
+                                      Time Trial (TT)
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-2 px-3 font-mono text-[11px]">{row.date || '—'}</td>
+                                <td className="py-2 px-3">
+                                  {row.swimType === 'RELAY_TEAM' ? (
+                                    <span className="px-2 py-1 rounded bg-purple-100 text-purple-800 text-[11px] font-bold">
+                                      Relay Lineup (4 Legs)
+                                    </span>
+                                  ) : (
+                                    <select
+                                      value={row.swimType}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        setStagedHistoryRows((prev) =>
+                                          prev.map((item) =>
+                                            item.id === row.id
+                                              ? {
+                                                  ...item,
+                                                  swimType: val,
+                                                  place:
+                                                    val === 'RELAY_LEADOFF'
+                                                      ? 'R'
+                                                      : val === 'INTERMEDIATE_SPLIT'
+                                                      ? 'S'
+                                                      : item.place === 'R' || item.place === 'S'
+                                                      ? ''
+                                                      : item.place,
+                                                }
+                                              : item
+                                          )
+                                        );
+                                      }}
+                                      className="px-2 py-1 bg-white border border-slate-200 rounded text-[11px]"
+                                    >
+                                      <option value="OFFICIAL">Official Individual</option>
+                                      <option value="RELAY_LEADOFF">Relay Lead-Off (R)</option>
+                                      <option value="INTERMEDIATE_SPLIT">
+                                        Intermediate Split (S)
+                                      </option>
+                                    </select>
+                                  )}
+                                </td>
+                                <td className="py-2 px-3">
+                                  {row.isDuplicate ? (
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600">
+                                      Already in DB
+                                    </span>
+                                  ) : (
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                      Ready
+                                    </span>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
                     </div>
                   )}
-
-                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-900 text-white font-bold uppercase text-[10px]">
-                        <tr>
-                          <th className="py-2.5 px-3 w-9">
-                            <input
-                              type="checkbox"
-                              checked={
-                                paginatedDbRecords.length > 0 &&
-                                paginatedDbRecords.every((r) => selectedDbIds.has(r.id))
-                              }
-                              onChange={(e) => {
-                                const checked = e.target.checked;
-                                setSelectedDbIds((prev) => {
-                                  const next = new Set(prev);
-                                  paginatedDbRecords.forEach((r) => {
-                                    if (checked) next.add(r.id);
-                                    else next.delete(r.id);
-                                  });
-                                  return next;
-                                });
-                              }}
-                            />
-                          </th>
-                          <th
-                            onClick={() => handleDbSort('swimmerName')}
-                            className="py-2.5 px-3 cursor-pointer hover:text-cyan-300"
-                          >
-                            Athlete
-                          </th>
-                          <th
-                            onClick={() => handleDbSort('eventLabel')}
-                            className="py-2.5 px-3 cursor-pointer hover:text-cyan-300"
-                          >
-                            Event
-                          </th>
-                          <th
-                            onClick={() => handleDbSort('time')}
-                            className="py-2.5 px-3 cursor-pointer hover:text-cyan-300"
-                          >
-                            Time
-                          </th>
-                          <th
-                            onClick={() => handleDbSort('competition')}
-                            className="py-2.5 px-3 cursor-pointer hover:text-cyan-300"
-                          >
-                            Competition
-                          </th>
-                          <th
-                            onClick={() => handleDbSort('date')}
-                            className="py-2.5 px-3 cursor-pointer hover:text-cyan-300"
-                          >
-                            Date
-                          </th>
-                          <th className="py-2.5 px-3 text-center">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {paginatedDbRecords.map((rec) => {
-                          const isEditing = editingDbRowId === rec.id;
-                          if (isEditing) {
-                            return (
-                              <tr key={rec.id} className="bg-cyan-50/70">
-                                <td className="py-2 px-3" />
-                                <td className="py-2 px-3">
-                                  <input
-                                    type="text"
-                                    value={editDbDraft.swimmerName}
-                                    onChange={(e) =>
-                                      setEditDbDraft((p) => ({
-                                        ...p,
-                                        swimmerName: e.target.value,
-                                      }))
-                                    }
-                                    className="w-full px-2 py-1 text-xs font-bold bg-white border border-cyan-300 rounded"
-                                  />
-                                </td>
-                                <td className="py-2 px-3">
-                                  <input
-                                    type="text"
-                                    value={editDbDraft.eventLabel}
-                                    onChange={(e) =>
-                                      setEditDbDraft((p) => ({
-                                        ...p,
-                                        eventLabel: e.target.value,
-                                      }))
-                                    }
-                                    className="w-full px-2 py-1 text-xs bg-white border border-cyan-300 rounded"
-                                  />
-                                </td>
-                                <td className="py-2 px-3">
-                                  <input
-                                    type="text"
-                                    value={editDbDraft.time}
-                                    onChange={(e) =>
-                                      setEditDbDraft((p) => ({ ...p, time: e.target.value }))
-                                    }
-                                    className="w-24 px-2 py-1 text-xs font-mono font-bold bg-white border border-cyan-300 rounded"
-                                  />
-                                </td>
-                                <td className="py-2 px-3">
-                                  <input
-                                    type="text"
-                                    value={editDbDraft.competition}
-                                    onChange={(e) =>
-                                      setEditDbDraft((p) => ({
-                                        ...p,
-                                        competition: e.target.value,
-                                      }))
-                                    }
-                                    className="w-full px-2 py-1 text-xs bg-white border border-cyan-300 rounded"
-                                  />
-                                </td>
-                                <td className="py-2 px-3">
-                                  <input
-                                    type="date"
-                                    value={editDbDraft.date}
-                                    onChange={(e) =>
-                                      setEditDbDraft((p) => ({ ...p, date: e.target.value }))
-                                    }
-                                    className="px-2 py-1 text-xs font-mono bg-white border border-cyan-300 rounded"
-                                  />
-                                </td>
-                                <td className="py-2 px-3 text-center">
-                                  <div className="inline-flex gap-1">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleSaveDbRecordEdit(rec)}
-                                      className="px-2 py-1 rounded text-[11px] font-bold bg-emerald-600 text-white cursor-pointer"
-                                    >
-                                      Save
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setEditingDbRowId(null)}
-                                      className="px-2 py-1 rounded text-[11px] bg-white border border-slate-200 cursor-pointer"
-                                    >
-                                      Cancel
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          }
-                          return (
-                            <tr key={rec.id} className="hover:bg-slate-50">
-                              <td className="py-2 px-3">
-                                <input
-                                  type="checkbox"
-                                  checked={selectedDbIds.has(rec.id)}
-                                  onChange={(e) => {
-                                    const checked = e.target.checked;
-                                    setSelectedDbIds((prev) => {
-                                      const next = new Set(prev);
-                                      if (checked) next.add(rec.id);
-                                      else next.delete(rec.id);
-                                      return next;
-                                    });
-                                  }}
-                                />
-                              </td>
-                              <td className="py-2 px-3 font-bold text-slate-900">
-                                {rec.swimmerName}
-                                {rec.classYear ? ` (${rec.classYear})` : ''}
-                              </td>
-                              <td className="py-2 px-3">{rec.eventLabel}</td>
-                              <td className="py-2 px-3 font-mono font-bold text-cyan-800">
-                                {rec.time}
-                                {rec.place ? ` (#${rec.place})` : ''}
-                              </td>
-                              <td className="py-2 px-3 text-slate-600">
-                                {rec.competition || '—'}
-                              </td>
-                              <td className="py-2 px-3 font-mono text-slate-500">
-                                {formatDisplayDateMDY(rec.date)}
-                              </td>
-                              <td className="py-2 px-3 text-center">
-                                <div className="inline-flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingDbRowId(rec.id);
-                                      setEditDbDraft({
-                                        swimmerName: rec.swimmerName || '',
-                                        classYear: rec.classYear || '',
-                                        eventLabel: rec.eventLabel || '',
-                                        time: rec.time || '',
-                                        competition: rec.competition || '',
-                                        date: normalizeDateIso(rec.date || ''),
-                                      });
-                                    }}
-                                    className="px-2 py-0.5 rounded text-[11px] font-bold text-cyan-700 hover:bg-cyan-50 border border-cyan-200 cursor-pointer"
-                                  >
-                                    Edit
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setPendingDbDeleteIds([rec.id])}
-                                    className="text-slate-400 hover:text-red-600 p-1 cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {/* Pagination Footer */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                    <span>
-                      Showing {(safeDbPage - 1) * dbPageSize + 1}–
-                      {Math.min(safeDbPage * dbPageSize, filteredSortedDbRecords.length)} of{' '}
-                      {filteredSortedDbRecords.length} records
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={safeDbPage <= 1}
-                        onClick={() => setDbPage((p) => Math.max(1, p - 1))}
-                        className="px-2.5 py-1 rounded border border-slate-200 disabled:opacity-40 cursor-pointer"
-                      >
-                        Prev
-                      </button>
-                      <span className="font-bold">
-                        Page {safeDbPage} / {dbTotalPages}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={safeDbPage >= dbTotalPages}
-                        onClick={() => setDbPage((p) => Math.min(dbTotalPages, p + 1))}
-                        className="px-2.5 py-1 rounded border border-slate-200 disabled:opacity-40 cursor-pointer"
-                      >
-                        Next
-                      </button>
-                    </div>
-                  </div>
                 </div>
               )}
-            </div>
-          </div>
-        )}
 
               {/* SUB-TAB B: MASTER ROSTER */}
               {historySubTab === 'roster' && (
@@ -10467,7 +9264,12 @@ export default function App() {
                       </div>
                     </>
                   )}
-        
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* ==================================================================== */}
         {/* SECTION 2: PROGRAM RECORD BOOK & ALL-TIME TOP-10                     */}
         {/* ==================================================================== */}
@@ -10611,22 +9413,9 @@ export default function App() {
                       </div>
                     </div>
                     {recordBookData.freshmanRecord && (
-                      <div className="text-[11px] text-amber-900/80 font-medium shrink-0 flex flex-wrap items-center gap-1.5">
-                        <span>
-                          {recordBookData.freshmanRecord.competition} •{' '}
-                          {formatDisplayDateMDY(recordBookData.freshmanRecord.date)}
-                        </span>
-                        {currentSeasonInfo.isCurrentSeasonDate(
-                          recordBookData.freshmanRecord.date,
-                          recordBookData.freshmanRecord.dateObj
-                        ) && (
-                          <span
-                            title="Set during the current season"
-                            className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider bg-sky-100 text-sky-800 border border-sky-300"
-                          >
-                            {currentSeasonInfo.label}
-                          </span>
-                        )}
+                      <div className="text-[11px] text-amber-900/80 font-medium shrink-0">
+                        {recordBookData.freshmanRecord.competition} •{' '}
+                        {formatDisplayDateMDY(recordBookData.freshmanRecord.date)}
                       </div>
                     )}
                   </div>
@@ -10655,66 +9444,21 @@ export default function App() {
                               ? Number(row.rank)
                               : rowIndex + 1;
                             const isTiedRow = Boolean(row.isTied);
-                            const isCurrentSeasonMark = currentSeasonInfo.isCurrentSeasonDate(
-                              row.date,
-                              row.dateObj
-                            );
                             const athRecord = resolveMasterAthlete(row.swimmerName);
                             const canonicalSwimmerKey = normalizeSwimmerKey(
                               athRecord ? athRecord.canonicalName : row.swimmerName
                             );
                             const isActiveSwimmer = activeRosterKeys.has(canonicalSwimmerKey);
-                            const placeUpper = String(row.place || '').trim().toUpperCase();
-                            const roundClean = String(row.round || '').trim().toLowerCase();
-                            const isPrelimMark =
-                              roundClean === 'prelims' ||
-                              roundClean === 'prelim' ||
-                              roundClean === 'sf';
-                            const isRelayLeadOffMark =
-                              row.swimType === 'RELAY_LEADOFF' ||
-                              placeUpper === 'R' ||
-                              placeUpper === 'LR';
-                            const isSplitMark =
-                              row.swimType === 'INTERMEDIATE_SPLIT' || placeUpper === 'S';
-                            const splitOriginLabel = (() => {
-                              if (!isSplitMark) return 'S';
-                              const ctx = String(row.splitContext || '').trim();
-                              if (!ctx) return 'S';
-                              // Parse "1000 Split in Women 1650 Freestyle" or "Lead-Off (Women 400 Medley Relay)"
-                              const inMatch = ctx.match(/\bin\s+(?:Women|Men)?\s*(.+)$/i);
-                              const rawRace = inMatch
-                                ? inMatch[1]
-                                : ctx.replace(/^(Women|Men)\s+/i, '');
-                              const compactRace = rawRace
-                                .replace(/\bFreestyle\b/i, 'Free')
-                                .replace(/\bBackstroke\b/i, 'Back')
-                                .replace(/\bBreaststroke\b/i, 'Breast')
-                                .replace(/\bButterfly\b/i, 'Fly')
-                                .replace(/\bIndividual Medley\b/i, 'IM')
-                                .trim();
-                              if (
-                                !compactRace ||
-                                /^Intermediate Distance Split$/i.test(compactRace)
-                              ) {
-                                return 'S';
-                              }
-                              return `S (${compactRace})`;
-                            })();
                             return (
                               <tr
                                 key={`${row.id}-${rowIndex}`}
-                                style={
-                                  isCurrentSeasonMark
-                                    ? { boxShadow: 'inset 4px 0 0 #0284c7' }
-                                    : undefined
-                                }
                                 className={rankNumber === 1 ? 'bg-amber-50/40' : 'hover:bg-slate-50'}
                               >
                                 <td className="py-3 px-4 font-black text-slate-900 whitespace-nowrap">
                                   <span className="inline-flex items-center gap-1.5">
                                     <span>#{rankNumber}</span>
                                     {isTiedRow && (
-                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider bg-rose-100 text-rose-800 border border-rose-300">
+                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300">
                                         TIE
                                       </span>
                                     )}
@@ -10741,46 +9485,10 @@ export default function App() {
                                   {row.time}
                                 </td>
                                 <td className="py-3 px-4 text-slate-700">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span>{row.competition || '—'}</span>
-                                    {isPrelimMark && (
-                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider bg-purple-100 text-purple-800 border border-purple-200">
-                                        PRELIM
-                                      </span>
-                                    )}
-                                    {isRelayLeadOffMark && (
-                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider bg-cyan-100 text-cyan-800 border border-cyan-200">
-                                        RELAY
-                                      </span>
-                                    )}
-                                    {isSplitMark && (
-                                      <span
-                                        title={row.splitContext || 'Intermediate Split'}
-                                        className="px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-wide bg-amber-100 text-amber-900 border border-amber-300"
-                                      >
-                                        {splitOriginLabel}
-                                      </span>
-                                    )}
-                                  </div>
+                                  {row.competition || '—'}
                                 </td>
-                                <td className="py-3 px-4 font-mono text-slate-500 whitespace-nowrap">
-                                  <div className="inline-flex items-center gap-1.5">
-                                    <span
-                                      className={
-                                        isCurrentSeasonMark ? 'font-bold text-slate-800' : ''
-                                      }
-                                    >
-                                      {formatDisplayDateMDY(row.date)}
-                                    </span>
-                                    {isCurrentSeasonMark && (
-                                      <span
-                                        title="Set during the current season"
-                                        className="px-1.5 py-0.5 rounded text-[9px] font-sans font-extrabold uppercase tracking-wider bg-sky-100 text-sky-800 border border-sky-300"
-                                      >
-                                        {currentSeasonInfo.label}
-                                      </span>
-                                    )}
-                                  </div>
+                                <td className="py-3 px-4 font-mono text-slate-500">
+                                  {formatDisplayDateMDY(row.date)}
                                 </td>
                               </tr>
                             );
@@ -10790,63 +9498,62 @@ export default function App() {
                     </div>
                   )}
 
-                  {/* Event-Specific Most Career Wins Table */}
-                  <div className="pt-4 border-t border-slate-200 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  {/* Most Career Wins in This Event (Below Top-10) */}
+                  <div className="bg-slate-50/80 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/80 pb-3">
                       <div>
-                        <h3 className="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-1.5">
-                          <Award className="w-4 h-4 text-cyan-600" />
+                        <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
                           Most Career Wins — {toTitleEventLabel(recordBookEventKey)}
                         </h3>
-                        <p className="text-[11px] text-slate-500">
-                          1st-place Finals finishes in this event (Prelims and Time Trials excluded).
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          1st-place Finals finishes in this event (Prelims/SF and Time Trials excluded).
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-50 border border-slate-200 text-slate-700 cursor-pointer">
+                      <div className="flex flex-wrap items-center gap-3 text-xs">
+                        <label className="inline-flex items-center gap-1.5 font-bold text-slate-700 bg-white border border-slate-200 px-3 py-1.5 rounded-xl cursor-pointer select-none">
                           <input
                             type="checkbox"
                             checked={eventWinsActiveOnly}
                             onChange={(e) => setEventWinsActiveOnly(e.target.checked)}
-                            className="rounded text-cyan-600"
+                            className="rounded text-cyan-600 focus:ring-cyan-500"
                           />
-                          Active Roster Only
+                          <span>Active Roster Only</span>
                         </label>
-                        <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-50 border border-slate-200 text-slate-700 cursor-pointer">
+                        <label className="inline-flex items-center gap-1.5 font-bold text-slate-700 bg-white border border-slate-200 px-3 py-1.5 rounded-xl cursor-pointer select-none">
                           <input
                             type="checkbox"
                             checked={eventWinsCurrentSeasonOnly}
                             onChange={(e) => setEventWinsCurrentSeasonOnly(e.target.checked)}
-                            className="rounded text-cyan-600"
+                            className="rounded text-cyan-600 focus:ring-cyan-500"
                           />
-                          Current Season Only
+                          <span>Current Season Only</span>
                         </label>
                       </div>
                     </div>
 
                     {recordBookData.eventWinLeaders.length === 0 ? (
-                      <div className="text-center py-6 text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
-                        No 1st-place Finals victories recorded for{' '}
-                        {toTitleEventLabel(recordBookEventKey)} with the current filters.
+                      <div className="text-center py-8 text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl bg-white">
+                        No 1st-place Finals wins recorded for {toTitleEventLabel(recordBookEventKey)}{' '}
+                        with the active filters.
                       </div>
                     ) : (
-                      <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                      <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white">
                         <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-100 text-slate-700 font-bold uppercase text-[10px]">
+                          <thead className="bg-slate-100 text-slate-600 font-bold uppercase text-[10px]">
                             <tr>
                               <th className="py-2.5 px-4 w-16">Rank</th>
                               <th className="py-2.5 px-4">Athlete</th>
                               <th className="py-2.5 px-4 text-center">Wins</th>
-                              <th className="py-2.5 px-4">Fastest Winning Time</th>
+                              <th className="py-2.5 px-4">Fastest Win</th>
                               <th className="py-2.5 px-4">Winning Meets</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
-                            {recordBookData.eventWinLeaders.map((leader, idx) => (
+                            {recordBookData.eventWinLeaders.map((leader, lIdx) => (
                               <tr key={leader.swimmerKey} className="hover:bg-slate-50">
                                 <td className="py-2.5 px-4 font-black text-slate-900">
-                                  #{idx + 1}
+                                  #{lIdx + 1}
                                 </td>
                                 <td className="py-2.5 px-4 font-bold text-slate-900">
                                   <div className="flex flex-wrap items-center gap-2">
@@ -10866,14 +9573,14 @@ export default function App() {
                                     )}
                                   </div>
                                 </td>
-                                <td className="py-2.5 px-4 text-center font-black text-cyan-800">
+                                <td className="py-2.5 px-4 text-center font-mono font-black text-sm text-cyan-800">
                                   {leader.wins}
                                 </td>
                                 <td className="py-2.5 px-4 font-mono font-bold text-slate-800">
                                   {leader.bestTime}
                                 </td>
                                 <td className="py-2.5 px-4 text-slate-600">
-                                  {leader.meets.join(', ')}
+                                  {leader.meets.join(' • ')}
                                 </td>
                               </tr>
                             ))}
@@ -10884,53 +9591,17 @@ export default function App() {
                   </div>
                 </>
               ) : (
-                /* ALL-TIME WINS LEADERBOARD VIEW */
                 <div className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
-                      <div className="text-[10px] font-bold uppercase text-slate-500">
-                        {recordBookGender} Event Winners
-                      </div>
-                      <div className="text-2xl font-black text-slate-900 mt-0.5">
-                        {allTimeWinsLeaderboard.length}
-                      </div>
-                    </div>
-                    <div className="bg-cyan-50/70 border border-cyan-200 rounded-xl p-3.5">
-                      <div className="text-[10px] font-bold uppercase text-cyan-800">
-                        All-Time Wins Leader
-                      </div>
-                      <div className="text-base font-extrabold text-cyan-950 mt-0.5 truncate">
-                        {allTimeWinsLeaderboard[0]
-                          ? `${allTimeWinsLeaderboard[0].swimmerName} (${allTimeWinsLeaderboard[0].totalWins})`
-                          : '—'}
-                      </div>
-                    </div>
-                    <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5">
-                      <div className="text-[10px] font-bold uppercase text-amber-800">
-                        Multi-Win Meets (2W / 3W / 4W+)
-                      </div>
-                      <div className="text-base font-extrabold text-amber-950 mt-0.5">
-                        {allTimeWinsLeaderboard.reduce(
-                          (acc, a) => acc + a.multiWinEventsTotal,
-                          0
-                        )}{' '}
-                        <span className="text-xs font-semibold text-amber-800">
-                          total multi-win meets
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
                   {allTimeWinsLeaderboard.length === 0 ? (
                     <div className="text-center py-10 text-sm text-slate-500 border border-dashed border-slate-200 rounded-xl">
-                      No 1st-place Finals victories found matching the selected filters.
+                      No 1st-place Finals wins found for {recordBookGender} with the selected
+                      filters.
                     </div>
                   ) : (
                     <div className="overflow-x-auto border border-slate-200 rounded-xl">
                       <table className="w-full text-left text-xs">
                         <thead className="bg-slate-900 text-white font-bold uppercase text-[10px]">
                           <tr>
-                            <th className="py-3 px-4 w-16">Rank</th>
                             <th
                               onClick={() =>
                                 setWinsSortConfig((prev) => ({
@@ -10945,7 +9616,7 @@ export default function App() {
                             >
                               <div className="inline-flex items-center gap-1">
                                 <span>Athlete</span>
-                                <ArrowUpDown className="w-3 h-3 opacity-70" />
+                                <ArrowUpDown className="w-3 h-3 text-slate-400" />
                               </div>
                             </th>
                             <th
@@ -10960,9 +9631,9 @@ export default function App() {
                               }
                               className="py-3 px-4 text-center cursor-pointer hover:text-cyan-300 select-none"
                             >
-                              <div className="inline-flex items-center gap-1">
+                              <div className="inline-flex items-center justify-center gap-1">
                                 <span>Total Wins</span>
-                                <ArrowUpDown className="w-3 h-3 opacity-70" />
+                                <ArrowUpDown className="w-3 h-3 text-slate-400" />
                               </div>
                             </th>
                             <th
@@ -10977,9 +9648,9 @@ export default function App() {
                               }
                               className="py-3 px-4 text-center cursor-pointer hover:text-cyan-300 select-none"
                             >
-                              <div className="inline-flex items-center gap-1">
+                              <div className="inline-flex items-center justify-center gap-1">
                                 <span>Individual</span>
-                                <ArrowUpDown className="w-3 h-3 opacity-70" />
+                                <ArrowUpDown className="w-3 h-3 text-slate-400" />
                               </div>
                             </th>
                             <th
@@ -10994,9 +9665,9 @@ export default function App() {
                               }
                               className="py-3 px-4 text-center cursor-pointer hover:text-cyan-300 select-none"
                             >
-                              <div className="inline-flex items-center gap-1">
+                              <div className="inline-flex items-center justify-center gap-1">
                                 <span>Relay</span>
-                                <ArrowUpDown className="w-3 h-3 opacity-70" />
+                                <ArrowUpDown className="w-3 h-3 text-slate-400" />
                               </div>
                             </th>
                             <th
@@ -11004,8 +9675,7 @@ export default function App() {
                                 setWinsSortConfig((prev) => ({
                                   key: 'multiWinEventsTotal',
                                   direction:
-                                    prev.key === 'multiWinEventsTotal' &&
-                                    prev.direction === 'desc'
+                                    prev.key === 'multiWinEventsTotal' && prev.direction === 'desc'
                                       ? 'asc'
                                       : 'desc',
                                 }))
@@ -11014,23 +9684,20 @@ export default function App() {
                             >
                               <div className="inline-flex items-center gap-1">
                                 <span>Multi-Win Meets</span>
-                                <ArrowUpDown className="w-3 h-3 opacity-70" />
+                                <ArrowUpDown className="w-3 h-3 text-slate-400" />
                               </div>
                             </th>
                             <th className="py-3 px-4 text-right">Win Log</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {allTimeWinsLeaderboard.map((ath, idx) => {
+                          {allTimeWinsLeaderboard.map((ath) => {
                             const isOpen = expandedWinAthlete === ath.swimmerKey;
                             return (
                               <React.Fragment key={ath.swimmerKey}>
-                                <tr className={idx === 0 ? 'bg-amber-50/40' : 'hover:bg-slate-50'}>
-                                  <td className="py-3 px-4 font-black text-slate-900">
-                                    #{idx + 1}
-                                  </td>
+                                <tr className="hover:bg-slate-50">
                                   <td className="py-3 px-4 font-bold text-slate-900">
-                                    <div className="flex flex-wrap items-center gap-2">
+                                    <div className="flex items-center gap-2">
                                       <button
                                         type="button"
                                         onClick={() => openSwimmerProfile(ath.swimmerName)}
@@ -11045,31 +9712,31 @@ export default function App() {
                                       )}
                                     </div>
                                   </td>
-                                  <td className="py-3 px-4 text-center font-black text-cyan-800 text-sm">
+                                  <td className="py-3 px-4 text-center font-black text-sm text-cyan-800">
                                     {ath.totalWins}
                                   </td>
-                                  <td className="py-3 px-4 text-center font-mono font-semibold text-slate-700">
+                                  <td className="py-3 px-4 text-center font-mono font-bold text-slate-700">
                                     {ath.indWins}
                                   </td>
-                                  <td className="py-3 px-4 text-center font-mono font-semibold text-slate-700">
+                                  <td className="py-3 px-4 text-center font-mono font-bold text-slate-700">
                                     {ath.relWins}
                                   </td>
                                   <td className="py-3 px-4">
                                     {ath.multiWinEventsTotal > 0 ? (
                                       <div className="flex flex-wrap items-center gap-1">
                                         {ath.twoWinEvents > 0 && (
-                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200">
-                                            2W × {ath.twoWinEvents}
+                                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-900 border border-sky-200">
+                                            {ath.twoWinEvents}× 2-Win
                                           </span>
                                         )}
                                         {ath.threeWinEvents > 0 && (
-                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
-                                            3W × {ath.threeWinEvents}
+                                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-900 border border-indigo-200">
+                                            {ath.threeWinEvents}× 3-Win
                                           </span>
                                         )}
                                         {ath.fourPlusWinEvents > 0 && (
-                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-900 border border-purple-200">
-                                            4W+ × {ath.fourPlusWinEvents}
+                                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-900 border border-purple-200">
+                                            {ath.fourPlusWinEvents}× 4+ Win
                                           </span>
                                         )}
                                       </div>
@@ -11083,61 +9750,74 @@ export default function App() {
                                       onClick={() =>
                                         setExpandedWinAthlete(isOpen ? null : ath.swimmerKey)
                                       }
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                                      className="inline-flex items-center gap-1 text-xs font-bold text-cyan-700 hover:underline cursor-pointer"
                                     >
-                                      <span>{isOpen ? 'Hide' : `View (${ath.winLog.length})`}</span>
+                                      {isOpen ? 'Hide' : 'View'} ({ath.winLog.length})
                                       {isOpen ? (
-                                        <ChevronUp className="w-3 h-3" />
+                                        <ChevronUp className="w-3.5 h-3.5" />
                                       ) : (
-                                        <ChevronDown className="w-3 h-3" />
+                                        <ChevronDown className="w-3.5 h-3.5" />
                                       )}
                                     </button>
                                   </td>
                                 </tr>
                                 {isOpen && (
-                                  <tr className="bg-slate-50/90">
-                                    <td colSpan={7} className="px-5 py-3.5">
-                                      <div className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-3">
-                                        {ath.multiWinMeets.length > 0 && (
-                                          <div className="space-y-1.5">
-                                            <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800">
-                                              Multi-Win Meet Highlights
-                                            </div>
-                                            <div className="flex flex-wrap gap-1.5">
-                                              {ath.multiWinMeets.map((mw) => (
-                                                <span
-                                                  key={mw.meetKey}
-                                                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-50 text-amber-950 border border-amber-200"
-                                                >
-                                                  <strong>{mw.winCount} Wins</strong> —{' '}
-                                                  {mw.competition} ({formatDisplayDateMDY(mw.date)}
-                                                  )
-                                                </span>
-                                              ))}
-                                            </div>
+                                  <tr className="bg-slate-50">
+                                    <td colSpan={6} className="px-4 py-3 space-y-3">
+                                      {ath.multiWinMeets.length > 0 && (
+                                        <div className="space-y-1.5">
+                                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-purple-900">
+                                            Multi-Win Meet Performances ({ath.multiWinMeets.length}
+                                            )
                                           </div>
-                                        )}
-                                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                                          All Finals Victories ({ath.winLog.length})
-                                        </div>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                                          {ath.winLog.map((w) => (
-                                            <div
-                                              key={w.id}
-                                              className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px]"
-                                            >
-                                              <div className="font-bold text-slate-900">
-                                                {w.eventLabel}{' '}
-                                                <span className="font-mono text-cyan-800">
-                                                  ({w.time})
+                                          <div className="flex flex-wrap gap-2">
+                                            {ath.multiWinMeets.map((mw) => (
+                                              <div
+                                                key={mw.meetKey}
+                                                className="bg-purple-50 border border-purple-200 rounded-lg px-3 py-1.5 text-[11px]"
+                                              >
+                                                <span className="font-extrabold text-purple-950">
+                                                  {mw.winCount}-Win Meet:
+                                                </span>{' '}
+                                                <span className="font-bold text-slate-900">
+                                                  {mw.competition}
                                                 </span>
+                                                {mw.date && (
+                                                  <span className="text-slate-500 ml-1">
+                                                    ({formatDisplayDateMDY(mw.date)})
+                                                  </span>
+                                                )}
+                                                <div className="text-[10px] text-purple-800 mt-0.5">
+                                                  {mw.wins
+                                                    .map((x) => `${x.eventLabel} (${x.time})`)
+                                                    .join(' • ')}
+                                                </div>
+                                              </div>
+                                            ))}
+                                          </div>
+                                        </div>
+                                      )}
+                                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                        {ath.winLog.map((w) => (
+                                          <div
+                                            key={w.id}
+                                            className="bg-white border border-slate-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2 text-[11px]"
+                                          >
+                                            <div>
+                                              <div className="font-bold text-slate-900">
+                                                {w.eventLabel}
+                                                {w.splitContext ? ` (${w.splitContext})` : ''}
                                               </div>
                                               <div className="text-slate-500">
-                                                {w.competition} • {formatDisplayDateMDY(w.date)}
+                                                {w.competition || 'Meet'} •{' '}
+                                                {formatDisplayDateMDY(w.date)}
                                               </div>
                                             </div>
-                                          ))}
-                                        </div>
+                                            <span className="font-mono font-extrabold text-cyan-800 shrink-0">
+                                              {w.time}
+                                            </span>
+                                          </div>
+                                        ))}
                                       </div>
                                     </td>
                                   </tr>
@@ -11156,35 +9836,34 @@ export default function App() {
         )}
 
         {/* ==================================================================== */}
-        {/* SECTION 3: IN-MEET TOOLS (DECK & BROADCAST CONSOLE)                  */}
+        {/* SECTION 3: IN-MEET BROADCASTER & DECK TOOLS                          */}
         {/* ==================================================================== */}
         {activeSection === 'inmeet' && (
           <div className="space-y-6">
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="px-5 sm:px-6 py-4 bg-slate-900 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="px-5 sm:px-6 py-4 bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-base sm:text-lg font-extrabold flex items-center gap-2">
+                  <h2 className="text-lg sm:text-xl font-extrabold flex items-center gap-2">
                     <Sparkles className="w-5 h-5 text-indigo-400" />
-                    In-Meet Deck &amp; Broadcast Console
+                    In-Meet Deck &amp; Broadcaster Console
                   </h2>
                   <p className="text-xs text-slate-300 mt-0.5">
-                    Heat sheets &amp; 1920×1080 broadcast PNG graphics, active swimmer lookups,
-                    relay lineup optimizer, opponent scouting, score simulator, and cuts/pool
-                    records.
+                    Heat lane sheets (Lanes 1–8) with team color bars, active roster bests, and
+                    qualifying standards / pool records.
                   </p>
                 </div>
-
                 <div className="flex flex-wrap gap-1.5 bg-slate-800 p-1 rounded-xl text-xs font-bold">
                   {[
-                    { id: 'heatsheet', label: 'Heat Sheet & Graphics' },
-                    { id: 'roster', label: 'Active Roster Lookup' },
-                    { id: 'relayopt', label: 'Relay Optimizer' },
-                    { id: 'scout', label: 'Opponent Scout' },
+                    { id: 'heatsheet', label: 'Heat Sheet (Lanes 1–8)' },
                     { id: 'scoresim', label: 'Score Simulator' },
-                    { id: 'standards', label: `Cuts & Pool Records (${qualStandards.length})` },
+                    { id: 'scout', label: `Opponent Scout (${opponentScouts.length})` },
+                    { id: 'roster', label: `Active Roster (${masterRoster.filter((a) => a.isActive).length})` },
+                    { id: 'relayopt', label: 'Relay Optimizer' },
+                    { id: 'standards', label: `Standards & Pool Recs (${qualStandards.length})` },
                   ].map((tab) => (
                     <button
                       key={tab.id}
+                      type="button"
                       onClick={() => setInMeetSubTab(tab.id)}
                       className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
                         inMeetSubTab === tab.id
@@ -11200,13 +9879,7 @@ export default function App() {
 
               {/* SUB-TAB 1: HEAT SHEET (LANES 1-8) + TEAM HEX COLOR SETUP */}
               {inMeetSubTab === 'heatsheet' && (
-                <div
-                  className={
-                    isHeatSheetFullscreen
-                      ? 'fixed inset-0 z-50 bg-white overflow-y-auto p-4 sm:p-6 space-y-4'
-                      : 'p-5 sm:p-6 space-y-5'
-                  }
-                >
+                <div className="p-5 sm:p-6 space-y-5">
                   {!parsedData ? (
                     <div className="text-center py-10 space-y-3 border border-dashed border-slate-200 rounded-xl">
                       <p className="text-sm text-slate-600">
@@ -11224,45 +9897,43 @@ export default function App() {
                     </div>
                   ) : (
                     <>
-                      {/* Team Hex Color Bar (Pre-Meet / Multi-Team Setup — hidden in Full Screen) */}
-                      {!isHeatSheetFullscreen && (
-                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                              Team Color Coding (Lane End-Bars)
-                            </span>
-                            <span className="text-[11px] text-slate-500">
-                              Pick a color or enter a hex code per team
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap gap-3">
-                            {parsedData.teams.map((t) => {
-                              const hex = getTeamHexColor(t.code, t.name);
-                              return (
-                                <div
-                                  key={t.code}
-                                  className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs"
-                                >
-                                  <input
-                                    type="color"
-                                    value={hex.startsWith('#') && hex.length === 7 ? hex : '#0284c7'}
-                                    onChange={(e) => handleSetTeamHexColor(t.code, e.target.value)}
-                                    className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent p-0"
-                                  />
-                                  <span className="font-bold text-slate-800">{t.name}</span>
-                                  <input
-                                    type="text"
-                                    value={hex}
-                                    onChange={(e) => handleSetTeamHexColor(t.code, e.target.value)}
-                                    maxLength={7}
-                                    className="w-16 font-mono text-[11px] px-1.5 py-0.5 bg-slate-50 border border-slate-200 rounded"
-                                  />
-                                </div>
-                              );
-                            })}
-                          </div>
+                      {/* Team Hex Color Bar (Pre-Meet / Multi-Team Setup) */}
+                      <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                            Team Color Coding (Lane End-Bars)
+                          </span>
+                          <span className="text-[11px] text-slate-500">
+                            Pick a color or enter a hex code per team
+                          </span>
                         </div>
-                      )}
+                        <div className="flex flex-wrap gap-3">
+                          {parsedData.teams.map((t) => {
+                            const hex = getTeamHexColor(t.code, t.name);
+                            return (
+                              <div
+                                key={t.code}
+                                className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs"
+                              >
+                                <input
+                                  type="color"
+                                  value={hex.startsWith('#') && hex.length === 7 ? hex : '#0284c7'}
+                                  onChange={(e) => handleSetTeamHexColor(t.code, e.target.value)}
+                                  className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent p-0"
+                                />
+                                <span className="font-bold text-slate-800">{t.name}</span>
+                                <input
+                                  type="text"
+                                  value={hex}
+                                  onChange={(e) => handleSetTeamHexColor(t.code, e.target.value)}
+                                  maxLength={7}
+                                  className="w-16 font-mono text-[11px] px-1.5 py-0.5 bg-slate-50 border border-slate-200 rounded"
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
 
                       {(() => {
                         const eventOptionMap = new Map();
@@ -11285,19 +9956,12 @@ export default function App() {
                           }
                         });
                         const eventOptions = Array.from(eventOptionMap.values()).sort(
-                          (a, b) => Number(a.num) - Number(b.num)
+                          (a, b) => a.num - b.num
                         );
-                        const activeEventIdx = Math.max(
-                          0,
-                          eventOptions.findIndex((e) => e.label === selectedHeatEventLabel)
-                        );
-                        const activeEventObj = eventOptions[activeEventIdx] || null;
-                        const prevEventObj =
-                          activeEventIdx > 0 ? eventOptions[activeEventIdx - 1] : null;
-                        const nextEventObj =
-                          activeEventIdx < eventOptions.length - 1
-                            ? eventOptions[activeEventIdx + 1]
-                            : null;
+                        const activeEventObj =
+                          eventOptions.find((e) => e.label === selectedHeatEventLabel) ||
+                          eventOptions[0] ||
+                          null;
                         const activeEventLabel = activeEventObj?.label || '';
                         const isRelayEvent = Boolean(activeEventObj?.isRelay);
 
@@ -11314,15 +9978,6 @@ export default function App() {
                           selectedHeatNum !== 'ALL' && availableHeats.includes(selectedHeatNum)
                             ? selectedHeatNum
                             : availableHeats[0] || 'ALL';
-                        const activeHeatIdx = availableHeats.findIndex(
-                          (h) => String(h) === String(effectiveHeat)
-                        );
-                        const prevHeatVal =
-                          activeHeatIdx > 0 ? availableHeats[activeHeatIdx - 1] : null;
-                        const nextHeatVal =
-                          activeHeatIdx >= 0 && activeHeatIdx < availableHeats.length - 1
-                            ? availableHeats[activeHeatIdx + 1]
-                            : null;
 
                         const heatSwims =
                           effectiveHeat === 'ALL'
@@ -11374,355 +10029,177 @@ export default function App() {
 
                         return (
                           <div className="space-y-4">
-                            {/* Tablet-Friendly Event & Heat Stepper Bar + Full-Screen Toggle */}
-                            <div className="bg-slate-900 text-white rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-sm">
-                              <div className="flex flex-wrap items-stretch justify-between gap-2.5">
-                                {/* Prev / Event Selector / Next */}
-                                <div className="flex items-stretch gap-2 flex-1 min-w-[260px]">
-                                  <button
-                                    type="button"
-                                    disabled={!prevEventObj}
-                                    onClick={() => {
-                                      if (!prevEventObj) return;
-                                      setSelectedHeatEventLabel(prevEventObj.label);
-                                      setSelectedHeatNum('ALL');
-                                    }}
-                                    title={prevEventObj ? `Previous Event: #${prevEventObj.num} ${prevEventObj.label}` : 'First Event'}
-                                    className="min-h-[48px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-[0.99] disabled:opacity-35 text-sm font-extrabold flex items-center gap-1.5 border border-slate-700 transition cursor-pointer shrink-0"
-                                  >
-                                    <span>←</span>
-                                    <span className="hidden sm:inline">Event</span>
-                                  </button>
+                            {/* Event & Heat Selector + Broadcast Graphics Export */}
+                            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                              <div className="flex flex-wrap items-center gap-3">
+                                <select
+                                  value={activeEventLabel}
+                                  onChange={(e) => {
+                                    setSelectedHeatEventLabel(e.target.value);
+                                    setSelectedHeatNum('ALL');
+                                  }}
+                                  className="px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                >
+                                  {eventOptions.map((ev) => (
+                                    <option key={ev.label} value={ev.label}>
+                                      #{ev.num} — {ev.label}
+                                    </option>
+                                  ))}
+                                </select>
 
-                                  <select
-                                    value={activeEventLabel}
-                                    onChange={(e) => {
-                                      setSelectedHeatEventLabel(e.target.value);
-                                      setSelectedHeatNum('ALL');
-                                    }}
-                                    className="flex-1 min-w-0 min-h-[48px] px-3.5 py-2 text-sm font-extrabold bg-slate-800 text-white border border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-400 cursor-pointer"
-                                  >
-                                    {eventOptions.map((ev) => (
-                                      <option key={ev.label} value={ev.label}>
-                                        #{ev.num} — {ev.label}
-                                      </option>
+                                {availableHeats.length > 0 && (
+                                  <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                                    {availableHeats.map((h) => (
+                                      <button
+                                        key={h}
+                                        type="button"
+                                        onClick={() => setSelectedHeatNum(h)}
+                                        className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                                          String(effectiveHeat) === String(h)
+                                            ? 'bg-white text-indigo-700 shadow-xs'
+                                            : 'text-slate-600 hover:text-slate-900'
+                                        }`}
+                                      >
+                                        Heat {h}
+                                      </button>
                                     ))}
-                                  </select>
-
-                                  <button
-                                    type="button"
-                                    disabled={!nextEventObj}
-                                    onClick={() => {
-                                      if (!nextEventObj) return;
-                                      setSelectedHeatEventLabel(nextEventObj.label);
-                                      setSelectedHeatNum('ALL');
-                                    }}
-                                    title={nextEventObj ? `Next Event: #${nextEventObj.num} ${nextEventObj.label}` : 'Last Event'}
-                                    className="min-h-[48px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] disabled:opacity-35 text-sm font-extrabold flex items-center gap-1.5 transition cursor-pointer shrink-0"
-                                  >
-                                    <span className="hidden sm:inline">Event</span>
-                                    <span>→</span>
-                                  </button>
-                                </div>
-
-                                {/* Prev Heat / Heat Pills / Next Heat + Full Screen Toggle */}
-                                <div className="flex flex-wrap items-stretch gap-2">
-                                  {availableHeats.length > 0 && (
-                                    <div className="flex items-stretch gap-1.5 bg-slate-800/90 p-1 rounded-xl border border-slate-700">
-                                      <button
-                                        type="button"
-                                        disabled={!prevHeatVal}
-                                        onClick={() => prevHeatVal && setSelectedHeatNum(prevHeatVal)}
-                                        title="Previous Heat"
-                                        className="min-h-[40px] px-3.5 rounded-lg bg-slate-700 hover:bg-slate-600 disabled:opacity-35 text-sm font-extrabold transition cursor-pointer"
-                                      >
-                                        ← Heat
-                                      </button>
-                                      {availableHeats.map((h) => (
-                                        <button
-                                          key={h}
-                                          type="button"
-                                          onClick={() => setSelectedHeatNum(h)}
-                                          className={`min-h-[40px] min-w-[48px] px-3.5 rounded-lg text-sm font-extrabold transition cursor-pointer ${
-                                            String(effectiveHeat) === String(h)
-                                              ? 'bg-cyan-400 text-slate-950 shadow-xs'
-                                              : 'text-slate-300 hover:bg-slate-700 hover:text-white'
-                                          }`}
-                                        >
-                                          Heat {h}
-                                        </button>
-                                      ))}
-                                      <button
-                                        type="button"
-                                        disabled={!nextHeatVal}
-                                        onClick={() => nextHeatVal && setSelectedHeatNum(nextHeatVal)}
-                                        title="Next Heat"
-                                        className="min-h-[40px] px-3.5 rounded-lg bg-slate-700 hover:bg-slate-600 disabled:opacity-35 text-sm font-extrabold transition cursor-pointer"
-                                      >
-                                        Heat →
-                                      </button>
-                                    </div>
-                                  )}
-
-                                  <button
-                                    type="button"
-                                    onClick={() => setIsHeatSheetFullscreen((prev) => !prev)}
-                                    className={`min-h-[48px] px-4 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer flex items-center gap-1.5 border ${
-                                      isHeatSheetFullscreen
-                                        ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-400'
-                                        : 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border-slate-600'
-                                    }`}
-                                  >
-                                    <span>{isHeatSheetFullscreen ? '✕ Exit Full Screen' : '⛶ Full Screen'}</span>
-                                  </button>
-                                </div>
+                                  </div>
+                                )}
                               </div>
 
-                              {/* Live Running Team Score Strip */}
-                              {liveMeetTracker.teamScores.length > 0 && (
-                                <div className="pt-2.5 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2.5 text-xs">
-                                  <div className="flex flex-wrap items-center gap-2.5">
-                                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">
-                                      Live Score:
-                                    </span>
-
-                                    {/* Women's Live Score Pill */}
-                                    <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-orange-950/60 border border-orange-500/40">
-                                      <span className="text-[10px] font-black uppercase tracking-wider text-orange-300">
-                                        Women
-                                      </span>
-                                      {liveMeetTracker.teamScores
-                                        .slice()
-                                        .sort((a, b) => b.women - a.women)
-                                        .map((ts, idx) => (
-                                          <span
-                                            key={`live-w-${ts.code}`}
-                                            className="inline-flex items-center gap-1 font-mono"
-                                          >
-                                            {idx > 0 && (
-                                              <span className="text-orange-400/60 mx-0.5">•</span>
-                                            )}
-                                            <span
-                                              className="w-2 h-2 rounded-full"
-                                              style={{
-                                                backgroundColor: getTeamHexColor(ts.code, ts.name),
-                                              }}
-                                            />
-                                            <span className="font-sans font-bold text-slate-200">
-                                              {ts.name}
-                                            </span>
-                                            <strong className="text-sm text-white">
-                                              {ts.women}
-                                            </strong>
-                                          </span>
-                                        ))}
-                                    </div>
-
-                                    {/* Men's Live Score Pill */}
-                                    <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-sky-950/60 border border-sky-500/40">
-                                      <span className="text-[10px] font-black uppercase tracking-wider text-sky-300">
-                                        Men
-                                      </span>
-                                      {liveMeetTracker.teamScores
-                                        .slice()
-                                        .sort((a, b) => b.men - a.men)
-                                        .map((ts, idx) => (
-                                          <span
-                                            key={`live-m-${ts.code}`}
-                                            className="inline-flex items-center gap-1 font-mono"
-                                          >
-                                            {idx > 0 && (
-                                              <span className="text-sky-400/60 mx-0.5">•</span>
-                                            )}
-                                            <span
-                                              className="w-2 h-2 rounded-full"
-                                              style={{
-                                                backgroundColor: getTeamHexColor(ts.code, ts.name),
-                                              }}
-                                            />
-                                            <span className="font-sans font-bold text-slate-200">
-                                              {ts.name}
-                                            </span>
-                                            <strong className="text-sm text-white">{ts.men}</strong>
-                                          </span>
-                                        ))}
-                                    </div>
-
-                                    {/* Secondary Combined Total */}
-                                    <span className="text-[11px] font-mono text-slate-400 px-2 py-1 rounded-lg bg-slate-800/70 border border-slate-700/80">
-                                      Combined:{' '}
-                                      {liveMeetTracker.teamScores
-                                        .map((ts) => `${ts.name} ${ts.total}`)
-                                        .join(' – ')}
-                                    </span>
-                                  </div>
-
-                                  <div className="flex items-center gap-2">
-                                    {liveMeetTracker.liveTapCount > 0 && (
-                                      <button
-                                        type="button"
-                                        onClick={() => setLiveMeetPlaceOverrides({})}
-                                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-amber-300 border border-slate-700 cursor-pointer"
-                                      >
-                                        Clear Taps ({liveMeetTracker.liveTapCount})
-                                      </button>
-                                    )}
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setIsHeatSheetFullscreen(false);
-                                        setInMeetSubTab('scoresim');
-                                      }}
-                                      className="px-2.5 py-1 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 text-[11px] font-bold text-emerald-300 border border-emerald-500/30 cursor-pointer"
-                                    >
-                                      Simulator →
-                                    </button>
-                                  </div>
+                              {/* Broadcast 1920x1080 PNG Graphics Export Controls */}
+                              <div className="flex flex-wrap items-center gap-2 bg-slate-900 text-white px-3 py-2 rounded-xl">
+                                <div className="flex bg-slate-800 p-0.5 rounded-lg text-[11px] font-bold">
+                                  <button
+                                    type="button"
+                                    onClick={() => setBroadcastGraphicTheme('slate')}
+                                    className={`px-2 py-1 rounded-md transition cursor-pointer ${
+                                      broadcastGraphicTheme === 'slate'
+                                        ? 'bg-cyan-600 text-white'
+                                        : 'text-slate-300 hover:text-white'
+                                    }`}
+                                  >
+                                    Full Slate
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setBroadcastGraphicTheme('transparent')}
+                                    className={`px-2 py-1 rounded-md transition cursor-pointer ${
+                                      broadcastGraphicTheme === 'transparent'
+                                        ? 'bg-cyan-600 text-white'
+                                        : 'text-slate-300 hover:text-white'
+                                    }`}
+                                  >
+                                    Transparent Key
+                                  </button>
                                 </div>
-                              )}
+
+                                <button
+                                  type="button"
+                                  disabled={!activeEventObj}
+                                  onClick={() => {
+                                    if (!activeEventObj) return;
+                                    const hVal = effectiveHeat === 'ALL' ? '1' : effectiveHeat;
+                                    const safeEv = activeEventObj.label
+                                      .replace(/[^a-z0-9]+/gi, '_')
+                                      .replace(/^_|_$/g, '');
+                                    const evPad = String(activeEventObj.num).padStart(2, '0');
+                                    const dataUrl = renderBroadcastHeatGraphicPng(
+                                      activeEventObj,
+                                      hVal,
+                                      laneMap,
+                                      broadcastGraphicTheme,
+                                      selectedPngHeaderMarks
+                                    );
+                                    triggerPngDownload(
+                                      dataUrl,
+                                      `Ev${evPad}_${safeEv}_Heat${hVal}.png`
+                                    );
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition cursor-pointer"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  <span>Export Heat PNG</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={isExportingAllGraphics}
+                                  onClick={handleExportAllMeetGraphics}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white transition cursor-pointer"
+                                >
+                                  <Layers className="w-3.5 h-3.5" />
+                                  <span>
+                                    {isExportingAllGraphics
+                                      ? 'Exporting...'
+                                      : 'Export All Heats (1080p)'}
+                                  </span>
+                                </button>
+                              </div>
                             </div>
 
-                            {/* Broadcast 1920x1080 PNG Graphics Export Controls & Header Standards (hidden in Full Screen) */}
-                            {!isHeatSheetFullscreen && (
-                              <>
-                                <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900 text-white px-3.5 py-2.5 rounded-xl">
-                                  <span className="text-xs font-bold text-slate-300">
-                                    Broadcast 1920×1080 PNG Graphics:
-                                  </span>
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <div className="flex bg-slate-800 p-0.5 rounded-lg text-[11px] font-bold">
-                                      <button
-                                        type="button"
-                                        onClick={() => setBroadcastGraphicTheme('slate')}
-                                        className={`px-2 py-1 rounded-md transition cursor-pointer ${
-                                          broadcastGraphicTheme === 'slate'
-                                            ? 'bg-cyan-600 text-white'
-                                            : 'text-slate-300 hover:text-white'
-                                        }`}
-                                      >
-                                        Full Slate
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => setBroadcastGraphicTheme('transparent')}
-                                        className={`px-2 py-1 rounded-md transition cursor-pointer ${
-                                          broadcastGraphicTheme === 'transparent'
-                                            ? 'bg-cyan-600 text-white'
-                                            : 'text-slate-300 hover:text-white'
-                                        }`}
-                                      >
-                                        Transparent Key
-                                      </button>
-                                    </div>
-
-                                    <button
-                                      type="button"
-                                      disabled={!activeEventObj}
-                                      onClick={() => {
-                                        if (!activeEventObj) return;
-                                        const hVal = effectiveHeat === 'ALL' ? '1' : effectiveHeat;
-                                        const safeEv = activeEventObj.label
-                                          .replace(/[^a-z0-9]+/gi, '_')
-                                          .replace(/^_|_$/g, '');
-                                        const evPad = String(activeEventObj.num).padStart(2, '0');
-                                        const dataUrl = renderBroadcastHeatGraphicPng(
-                                          activeEventObj,
-                                          hVal,
-                                          laneMap,
-                                          broadcastGraphicTheme,
-                                          selectedPngHeaderMarks
-                                        );
-                                        triggerPngDownload(
-                                          dataUrl,
-                                          `Ev${evPad}_${safeEv}_Heat${hVal}.png`
-                                        );
+                            {/* Broadcast PNG Header Standards & Records Checkboxes */}
+                            <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
+                                PNG Header Callouts:
+                              </span>
+                              {[
+                                {
+                                  key: 'PROGRAM_RECORD',
+                                  label: schoolRecordMark
+                                    ? `Program Record (${schoolRecordMark.time})`
+                                    : 'Program Record',
+                                  disabled: !schoolRecordMark,
+                                },
+                                ...(!isRelayEvent
+                                  ? [
+                                      {
+                                        key: 'FRESHMAN_RECORD',
+                                        label: freshmanRecordMark
+                                          ? `Freshman Record (${freshmanRecordMark.time})`
+                                          : 'Freshman Record',
+                                        disabled: !freshmanRecordMark,
+                                      },
+                                    ]
+                                  : []),
+                                ...matchingStandards.map((std) => ({
+                                  key: `STD_${std.id}`,
+                                  label: `${std.label} (${std.time}${
+                                    std.holder ? ` — ${std.holder}` : ''
+                                  })`,
+                                  disabled: false,
+                                })),
+                              ].map((chk) => {
+                                const checked = selectedPngHeaderMarks.has(chk.key);
+                                return (
+                                  <label
+                                    key={chk.key}
+                                    className={`inline-flex items-center gap-1.5 font-semibold select-none ${
+                                      chk.disabled
+                                        ? 'text-slate-400 cursor-not-allowed'
+                                        : 'text-slate-800 cursor-pointer'
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      disabled={chk.disabled}
+                                      checked={!chk.disabled && checked}
+                                      onChange={(e) => {
+                                        const isChecked = e.target.checked;
+                                        setSelectedPngHeaderMarks((prev) => {
+                                          const next = new Set(prev);
+                                          if (isChecked) next.add(chk.key);
+                                          else next.delete(chk.key);
+                                          return next;
+                                        });
                                       }}
-                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition cursor-pointer"
-                                    >
-                                      <Download className="w-3.5 h-3.5" />
-                                      <span>Export Heat PNG</span>
-                                    </button>
-
-                                    <button
-                                      type="button"
-                                      disabled={isExportingAllGraphics}
-                                      onClick={handleExportAllMeetGraphics}
-                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white transition cursor-pointer"
-                                    >
-                                      <Layers className="w-3.5 h-3.5" />
-                                      <span>
-                                        {isExportingAllGraphics
-                                          ? 'Exporting...'
-                                          : 'Export All Heats (1080p)'}
-                                      </span>
-                                    </button>
-                                  </div>
-                                </div>
-
-                                {/* Broadcast PNG Header Standards & Records Checkboxes */}
-                                <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-                                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
-                                    PNG Header Callouts:
-                                  </span>
-                                  {[
-                                    {
-                                      key: 'PROGRAM_RECORD',
-                                      label: schoolRecordMark
-                                        ? `Program Record (${schoolRecordMark.time})`
-                                        : 'Program Record',
-                                      disabled: !schoolRecordMark,
-                                    },
-                                    ...(!isRelayEvent
-                                      ? [
-                                          {
-                                            key: 'FRESHMAN_RECORD',
-                                            label: freshmanRecordMark
-                                              ? `Freshman Record (${freshmanRecordMark.time})`
-                                              : 'Freshman Record',
-                                            disabled: !freshmanRecordMark,
-                                          },
-                                        ]
-                                      : []),
-                                    ...matchingStandards.map((std) => ({
-                                      key: `STD_${std.id}`,
-                                      label: `${std.label} (${std.time}${
-                                        std.holder ? ` — ${std.holder}` : ''
-                                      })`,
-                                      disabled: false,
-                                    })),
-                                  ].map((chk) => {
-                                    const checked = selectedPngHeaderMarks.has(chk.key);
-                                    return (
-                                      <label
-                                        key={chk.key}
-                                        className={`inline-flex items-center gap-1.5 font-semibold select-none ${
-                                          chk.disabled
-                                            ? 'text-slate-400 cursor-not-allowed'
-                                            : 'text-slate-800 cursor-pointer'
-                                        }`}
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          disabled={chk.disabled}
-                                          checked={!chk.disabled && checked}
-                                          onChange={(e) => {
-                                            const isChecked = e.target.checked;
-                                            setSelectedPngHeaderMarks((prev) => {
-                                              const next = new Set(prev);
-                                              if (isChecked) next.add(chk.key);
-                                              else next.delete(chk.key);
-                                              return next;
-                                            });
-                                          }}
-                                          className="rounded text-indigo-600 focus:ring-indigo-500"
-                                        />
-                                        <span>{chk.label}</span>
-                                      </label>
-                                    );
-                                  })}
-                                </div>
-                              </>
-                            )}
+                                      className="rounded text-indigo-600 focus:ring-indigo-500"
+                                    />
+                                    <span>{chk.label}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
 
                             {/* Event Benchmarks & Defined Standards/Records Strip */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -11795,17 +10272,17 @@ export default function App() {
                                 ) : (
                                   <div className="flex flex-wrap gap-1 mt-1">
                                     {matchingStandards.map((std) => (
-                                      <span
-                                        key={std.id}
-                                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                          std.type === 'POOL_RECORD' && !showPoolRecordBadges
-                                            ? 'bg-slate-200 text-slate-500 line-through opacity-70'
-                                            : getStandardBadgeStyle(std.label)
-                                        }`}
-                                      >
-                                        {std.label}: <span className="font-mono">{std.time}</span>
-                                      </span>
-                                    ))}
+                                  <span
+                                    key={std.id}
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                      std.type === 'POOL_RECORD' && !showPoolRecordBadges
+                                        ? 'bg-slate-200 text-slate-500 line-through opacity-70'
+                                        : getStandardBadgeStyle(std.label)
+                                    }`}
+                                  >
+                                    {std.label}: <span className="font-mono">{std.time}</span>
+                                  </span>
+                                ))}
                                   </div>
                                 )}
                               </div>
@@ -11825,7 +10302,6 @@ export default function App() {
                                     <th className="py-2.5 px-3">Last Swim</th>
                                     <th className="py-2.5 px-3">Trajectory &amp; Form</th>
                                     <th className="py-2.5 px-3">All-Time &amp; Milestones</th>
-                                    <th className="py-2.5 px-3">Finish / Live Tap</th>
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
@@ -11837,7 +10313,7 @@ export default function App() {
                                           <td className="py-3 px-3 text-center font-mono text-base font-black">
                                             {laneNum}
                                           </td>
-                                          <td colSpan={7} className="py-3 px-3 italic">
+                                          <td colSpan={6} className="py-3 px-3 italic">
                                             Open / Empty Lane
                                           </td>
                                         </tr>
@@ -12174,36 +10650,6 @@ export default function App() {
                                       });
                                     }
 
-                                    // Earlier-Event Live Finish Context (e.g., "Won 1000 Freestyle earlier")
-                                    if (!isRelayEvent) {
-                                      const priorSwimsToday = (
-                                        liveMeetTracker.earlierFinishesBySwimmer.get(swKey) || []
-                                      ).filter((f) => f.eventNumber < Number(activeEventObj?.num));
-                                      priorSwimsToday.forEach((pf) => {
-                                        const cleanEvName = pf.eventLabel.replace(
-                                          /^(Women|Men)\s+/i,
-                                          ''
-                                        );
-                                        const ord =
-                                          pf.place === 1
-                                            ? 'Won'
-                                            : pf.place === 2
-                                            ? '2nd in'
-                                            : '3rd in';
-                                        milestoneBullets.unshift(
-                                          `${ord} ${cleanEvName} earlier today`
-                                        );
-                                      });
-                                    }
-
-                                    const officialPlaceVal = entry.isDq
-                                      ? 'DQ'
-                                      : typeof entry.place === 'number' && entry.place > 0
-                                      ? String(entry.place)
-                                      : '';
-                                    const liveTappedVal = liveMeetPlaceOverrides[entry.id] || '';
-                                    const activeFinishVal = officialPlaceVal || liveTappedVal;
-
                                     return (
                                       <tr
                                         key={laneNum}
@@ -12258,7 +10704,7 @@ export default function App() {
                                             <span>{entry.teamName}</span>
                                             {entry.finalsTime && entry.finalsTime !== 'NT' && (
                                               <span className="font-mono font-bold text-slate-800 ml-1">
-                                                - Final: {entry.finalsTime}
+                                                • Final: {entry.finalsTime}
                                               </span>
                                             )}
                                           </div>
@@ -12339,7 +10785,7 @@ export default function App() {
                                             <ul className="mt-1 space-y-0.5 text-[11px] text-slate-700">
                                               {milestoneBullets.slice(0, 3).map((b, bIdx) => (
                                                 <li key={bIdx} className="leading-snug">
-                                                  - {b}
+                                                  • {b}
                                                 </li>
                                               ))}
                                             </ul>
@@ -12349,60 +10795,6 @@ export default function App() {
                                             milestoneBullets.length === 0 && (
                                               <span className="text-slate-400 text-[11px]">—</span>
                                             )}
-                                        </td>
-                                        <td className="py-3 px-3 align-middle">
-                                          {officialPlaceVal ? (
-                                            <span
-                                              title="Official .CL2 Result"
-                                              className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-extrabold ${
-                                                officialPlaceVal === 'DQ'
-                                                  ? 'bg-red-100 text-red-800 border border-red-200'
-                                                  : officialPlaceVal === '1'
-                                                  ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                                                  : 'bg-slate-100 text-slate-800 border border-slate-200'
-                                              }`}
-                                            >
-                                              {officialPlaceVal === 'DQ'
-                                                ? 'DQ (Official)'
-                                                : `#${officialPlaceVal} Official`}
-                                            </span>
-                                          ) : (
-                                            <div className="flex flex-wrap gap-1 max-w-[168px]">
-                                              {['1', '2', '3', '4', '5', '6', '7', '8', 'DQ'].map(
-                                                (opt) => {
-                                                  const isChosen = activeFinishVal === opt;
-                                                  return (
-                                                    <button
-                                                      key={opt}
-                                                      type="button"
-                                                      onClick={() => {
-                                                        setLiveMeetPlaceOverrides((prev) => {
-                                                          const next = { ...prev };
-                                                          if (next[entry.id] === opt) {
-                                                            delete next[entry.id];
-                                                          } else {
-                                                            next[entry.id] = opt;
-                                                          }
-                                                          return next;
-                                                        });
-                                                      }}
-                                                      className={`min-w-[30px] min-h-[30px] px-1.5 rounded-md text-[11px] font-mono font-extrabold transition cursor-pointer border ${
-                                                        isChosen
-                                                          ? opt === 'DQ'
-                                                            ? 'bg-red-600 text-white border-red-600'
-                                                            : opt === '1'
-                                                            ? 'bg-amber-500 text-slate-950 border-amber-500'
-                                                            : 'bg-cyan-600 text-white border-cyan-600'
-                                                          : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-                                                      }`}
-                                                    >
-                                                      {opt}
-                                                    </button>
-                                                  );
-                                                }
-                                              )}
-                                            </div>
-                                          )}
                                         </td>
                                       </tr>
                                     );
@@ -12418,515 +10810,1773 @@ export default function App() {
                 </div>
               )}
 
-              {/* SUB-TAB 2: ACTIVE ROSTER DECK LOOKUP */}
-              {inMeetSubTab === 'roster' && (
-                <div className="p-5 sm:p-6 space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
-                    <div className="flex flex-wrap items-center gap-2.5 flex-1">
-                      <div className="relative flex-1 min-w-[200px] max-w-xs">
-                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="text"
-                          value={inMeetSearch}
-                          onChange={(e) => setInMeetSearch(e.target.value)}
-                          placeholder="Search active swimmer..."
-                          className="w-full min-h-[42px] pl-9 pr-8 py-2 text-xs bg-white border border-slate-200 rounded-lg"
-                        />
-                        {inMeetSearch && (
-                          <button
-                            type="button"
-                            onClick={() => setInMeetSearch('')}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                            aria-label="Clear swimmer search"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+              {/* SUB-TAB 1B: DUAL-MEET VIRTUAL SCORE SIMULATOR */}
+              {inMeetSubTab === 'scoresim' && (() => {
+                if (!parsedData) {
+                  return (
+                    <div className="p-5 sm:p-6">
+                      <div className="text-center py-10 space-y-3 border border-dashed border-slate-200 rounded-xl">
+                        <p className="text-sm text-slate-600">
+                          Load a pre-meet psych sheet or meet results `.cl2` file in{' '}
+                          <strong>Section 4 (Import Meet Results)</strong> to simulate dual-meet
+                          team scores and test &quot;What-If&quot; place flips.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => handleProcessMeetText(SAMPLE_CL2_DATA)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer"
+                        >
+                          Load Sample Meet
+                        </button>
                       </div>
-
-                      <div className="flex bg-slate-200/70 p-1 rounded-xl text-xs font-bold">
-                        {['ALL', 'Women', 'Men'].map((g) => (
-                          <button
-                            key={g}
-                            onClick={() => setInMeetGenderFilter(g)}
-                            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg transition cursor-pointer ${
-                              inMeetGenderFilter === g
-                                ? 'bg-white text-slate-900 shadow-xs'
-                                : 'text-slate-600'
-                            }`}
-                          >
-                            {g}
-                          </button>
-                        ))}
-                      </div>
-
-                      <select
-                        value={inMeetTargetEventKey}
-                        onChange={(e) => setInMeetTargetEventKey(e.target.value)}
-                        className="min-h-[42px] px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-lg"
-                      >
-                        {CANONICAL_EVENTS.filter((e) => !e.toLowerCase().includes('relay')).map(
-                          (ev) => (
-                            <option key={ev} value={ev.toLowerCase()}>
-                              Target Event: {ev}
-                            </option>
-                          )
-                        )}
-                      </select>
                     </div>
-                  </div>
+                  );
+                }
 
-                  {(() => {
-                    const seasonStart = getCurrentSeasonStart();
-                    const activeSwimmers = masterRoster
-                      .filter((ath) => {
-                        if (!ath.isActive) return false;
-                        if (inMeetGenderFilter !== 'ALL' && ath.gender !== inMeetGenderFilter) {
-                          return false;
-                        }
-                        if (
-                          inMeetSearch.trim() &&
-                          !ath.canonicalName.toLowerCase().includes(inMeetSearch.toLowerCase())
-                        ) {
-                          return false;
-                        }
-                        return true;
-                      })
-                      .sort((a, b) => compareByLastName(a.canonicalName, b.canonicalName));
+                const scoringConfig =
+                  simScoringFormat === 'DUAL_6'
+                    ? {
+                        label: '6-Lane Dual (6-4-3-2-1 Ind / 8-4-2 Relay)',
+                        indPts: [6, 4, 3, 2, 1],
+                        relPts: [8, 4, 2],
+                        maxIndPerTeam: 3,
+                        maxRelPerTeam: 2,
+                      }
+                    : {
+                        label: 'Standard Dual (9-4-3-2-1 Ind / 11-4-2 Relay)',
+                        indPts: [9, 4, 3, 2, 1],
+                        relPts: [11, 4, 2],
+                        maxIndPerTeam: 3,
+                        maxRelPerTeam: 2,
+                      };
 
-                    if (activeSwimmers.length === 0) {
-                      return (
-                        <div className="text-center py-10 text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
-                          No active roster swimmers match the current filters.
-                        </div>
-                      );
+                const getEntryMetric = (item) => {
+                  const sSec = Number.isFinite(item.seedSeconds)
+                    ? item.seedSeconds
+                    : timeToSeconds(item.seedTime);
+                  const fSec = Number.isFinite(item.timeSeconds)
+                    ? item.timeSeconds
+                    : timeToSeconds(item.finalsTime);
+
+                  if (simTimeBasis === 'SEED') {
+                    return {
+                      sec: sSec !== null && Number.isFinite(sSec) ? sSec : Infinity,
+                      displayTime: item.seedTime && item.seedTime !== 'NT' ? item.seedTime : 'NT',
+                      sourceTag: 'Seed',
+                    };
+                  }
+                  if (simTimeBasis === 'FINALS') {
+                    return {
+                      sec: fSec !== null && Number.isFinite(fSec) ? fSec : Infinity,
+                      displayTime:
+                        item.finalsTime && item.finalsTime !== 'NT' ? item.finalsTime : 'NT',
+                      sourceTag: 'Final',
+                    };
+                  }
+                  // AUTO: prefer Seed Time when present (pre-meet psych sheet), fall back to Finals Time
+                  if (sSec !== null && Number.isFinite(sSec)) {
+                    return { sec: sSec, displayTime: item.seedTime, sourceTag: 'Seed' };
+                  }
+                  if (fSec !== null && Number.isFinite(fSec)) {
+                    return { sec: fSec, displayTime: item.finalsTime, sourceTag: 'Final' };
+                  }
+                  return { sec: Infinity, displayTime: 'NT', sourceTag: '' };
+                };
+
+                // Group all events chronologically by eventNumber
+                const eventGroupsMap = new Map();
+                parsedData.individualResults.forEach((r) => {
+                  const key = `${r.eventNumber}|${r.eventLabel}`;
+                  if (!eventGroupsMap.has(key)) {
+                    eventGroupsMap.set(key, {
+                      key,
+                      eventNumber: Number(r.eventNumber) || 999,
+                      eventLabel: r.eventLabel,
+                      genderLabel: r.genderLabel,
+                      isRelay: false,
+                      entries: [],
+                    });
+                  }
+                  eventGroupsMap.get(key).entries.push(r);
+                });
+                parsedData.relayResults.forEach((r) => {
+                  const key = `${r.eventNumber}|${r.eventLabel}`;
+                  if (!eventGroupsMap.has(key)) {
+                    eventGroupsMap.set(key, {
+                      key,
+                      eventNumber: Number(r.eventNumber) || 999,
+                      eventLabel: r.eventLabel,
+                      genderLabel: r.genderLabel,
+                      isRelay: true,
+                      entries: [],
+                    });
+                  }
+                  eventGroupsMap.get(key).entries.push(r);
+                });
+
+                const allOrderedEvents = Array.from(eventGroupsMap.values()).sort(
+                  (a, b) => a.eventNumber - b.eventNumber
+                );
+
+                // Compute projected scores across the ENTIRE meet (both Women & Men)
+                const teamScoreTotals = new Map();
+                parsedData.teams.forEach((t) => {
+                  teamScoreTotals.set(t.code, {
+                    code: t.code,
+                    name: t.name,
+                    womenPts: 0,
+                    menPts: 0,
+                    totalPts: 0,
+                    eventWins: 0,
+                  });
+                });
+
+                const evaluatedEvents = allOrderedEvents.map((evGrp) => {
+                  const metricById = new Map();
+                  evGrp.entries.forEach((entry) => {
+                    metricById.set(entry.id, getEntryMetric(entry));
+                  });
+
+                  // Default natural order by selected time basis
+                  const naturalSorted = [...evGrp.entries].sort((a, b) => {
+                    const mA = metricById.get(a.id).sec;
+                    const mB = metricById.get(b.id).sec;
+                    if (mA !== mB) return mA - mB;
+                    return (Number(a.lane) || 99) - (Number(b.lane) || 99);
+                  });
+
+                  const customOrderIds = simCustomOrders[evGrp.key];
+                  let orderedEntries = naturalSorted;
+                  if (Array.isArray(customOrderIds) && customOrderIds.length > 0) {
+                    const rankMap = new Map(customOrderIds.map((id, idx) => [id, idx]));
+                    orderedEntries = [...naturalSorted].sort((a, b) => {
+                      const rA = rankMap.has(a.id) ? rankMap.get(a.id) : 9999;
+                      const rB = rankMap.has(b.id) ? rankMap.get(b.id) : 9999;
+                      if (rA !== rB) return rA - rB;
+                      return metricById.get(a.id).sec - metricById.get(b.id).sec;
+                    });
+                  }
+
+                  const ptsScale = evGrp.isRelay ? scoringConfig.relPts : scoringConfig.indPts;
+                  const maxPerTeam = evGrp.isRelay
+                    ? scoringConfig.maxRelPerTeam
+                    : scoringConfig.maxIndPerTeam;
+
+                  let scoringPlaceIdx = 0;
+                  const teamScorerCounts = new Map();
+                  const eventTeamPts = new Map();
+
+                  const scoredRows = orderedEntries.map((entry, idx) => {
+                    const metric = metricById.get(entry.id);
+                    const isScratched = simScratchedIds.has(entry.id);
+                    const hasValidMark =
+                      !isScratched &&
+                      (Number.isFinite(metric.sec) || Array.isArray(customOrderIds));
+
+                    let awardedPts = 0;
+                    let simPlace = null;
+                    let isExhibitionCapped = false;
+
+                    if (!isScratched && (Number.isFinite(metric.sec) || Array.isArray(customOrderIds))) {
+                      simPlace = idx + 1;
+                      const curTeamCount = teamScorerCounts.get(entry.teamCode) || 0;
+                      if (curTeamCount >= maxPerTeam) {
+                        isExhibitionCapped = true;
+                      } else if (scoringPlaceIdx < ptsScale.length) {
+                        awardedPts = ptsScale[scoringPlaceIdx];
+                        scoringPlaceIdx += 1;
+                        teamScorerCounts.set(entry.teamCode, curTeamCount + 1);
+                      } else {
+                        teamScorerCounts.set(entry.teamCode, curTeamCount + 1);
+                      }
                     }
 
-                    const enrichedSwimmers = activeSwimmers.map((ath) => {
-                      const swKey = normalizeSwimmerKey(ath.canonicalName);
-                      const evMarks = historicalRecords.filter((r) => {
-                        if (r.isOfficial === false || r.eventKey !== inMeetTargetEventKey) {
-                          return false;
-                        }
-                        const m = resolveMasterAthlete(r.swimmerName);
-                        const k = normalizeSwimmerKey(m ? m.canonicalName : r.swimmerName);
-                        return k === swKey;
-                      });
-                      const pb =
-                        evMarks.length > 0
-                          ? evMarks.reduce((b, c) => (c.seconds < b.seconds ? c : b))
-                          : null;
-                      const sbMarks = evMarks.filter((r) => r.dateObj && r.dateObj >= seasonStart);
-                      const sb =
-                        sbMarks.length > 0
-                          ? sbMarks.reduce((b, c) => (c.seconds < b.seconds ? c : b))
-                          : null;
-                      return { ath, pb, sb };
-                    });
+                    if (awardedPts > 0) {
+                      eventTeamPts.set(
+                        entry.teamCode,
+                        (eventTeamPts.get(entry.teamCode) || 0) + awardedPts
+                      );
+                      if (!teamScoreTotals.has(entry.teamCode)) {
+                        teamScoreTotals.set(entry.teamCode, {
+                          code: entry.teamCode,
+                          name: entry.teamName,
+                          womenPts: 0,
+                          menPts: 0,
+                          totalPts: 0,
+                          eventWins: 0,
+                        });
+                      }
+                      const tRec = teamScoreTotals.get(entry.teamCode);
+                      if (evGrp.genderLabel === 'Women') tRec.womenPts += awardedPts;
+                      else if (evGrp.genderLabel === 'Men') tRec.menPts += awardedPts;
+                      tRec.totalPts += awardedPts;
+                      if (simPlace === 1) tRec.eventWins += 1;
+                    }
 
-                    // Alphabetical Last-Name Quick-Jump Letters
-                    const availableLetters = Array.from(
-                      new Set(
-                        enrichedSwimmers.map(({ ath }) => {
-                          const parts = String(ath.canonicalName || '').trim().split(/\s+/);
-                          const last = parts.length > 1 ? parts[parts.length - 1] : parts[0];
-                          return (last?.[0] || '#').toUpperCase();
-                        })
-                      )
-                    ).sort();
+                    return {
+                      entry,
+                      metric,
+                      isScratched,
+                      simPlace,
+                      awardedPts,
+                      isExhibitionCapped,
+                    };
+                  });
 
-                    return (
-                      <div className="space-y-3">
-                        {/* A–Z Quick-Jump Strip */}
-                        {availableLetters.length > 1 && (
-                          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1 shrink-0">
-                              Jump:
-                            </span>
-                            {availableLetters.map((letter) => (
+                  return {
+                    ...evGrp,
+                    hasOverride: Array.isArray(customOrderIds) && customOrderIds.length > 0,
+                    scoredRows,
+                    eventTeamPts,
+                  };
+                });
+
+                const moveSimulatedEntry = (evGroup, rowIndex, delta) => {
+                  const targetIdx = rowIndex + delta;
+                  if (targetIdx < 0 || targetIdx >= evGroup.scoredRows.length) return;
+                  const currentIds = evGroup.scoredRows.map((r) => r.entry.id);
+                  const [moved] = currentIds.splice(rowIndex, 1);
+                  currentIds.splice(targetIdx, 0, moved);
+                  setSimCustomOrders((prev) => ({
+                    ...prev,
+                    [evGroup.key]: currentIds,
+                  }));
+                };
+
+                const womenStandings = Array.from(teamScoreTotals.values()).sort(
+                  (a, b) => b.womenPts - a.womenPts
+                );
+                const menStandings = Array.from(teamScoreTotals.values()).sort(
+                  (a, b) => b.menPts - a.menPts
+                );
+
+                const visibleEvents = evaluatedEvents.filter(
+                  (ev) => simGenderView === 'ALL' || ev.genderLabel === simGenderView
+                );
+                const overrideCount =
+                  Object.keys(simCustomOrders).length + simScratchedIds.size;
+
+                return (
+                  <div className="p-5 sm:p-6 space-y-5">
+                    {/* Simulator Controls Bar */}
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <div>
+                          <span className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                            Time Basis
+                          </span>
+                          <div className="flex bg-slate-200/70 p-0.5 rounded-lg text-xs font-bold">
+                            {[
+                              { id: 'AUTO', label: 'Auto (Seed → Final)' },
+                              { id: 'SEED', label: 'Seed Times' },
+                              { id: 'FINALS', label: 'Finals Times' },
+                            ].map((opt) => (
                               <button
-                                key={letter}
+                                key={opt.id}
                                 type="button"
                                 onClick={() => {
-                                  const el = document.getElementById(`roster-letter-${letter}`);
-                                  if (el) {
-                                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                                  }
+                                  setSimTimeBasis(opt.id);
+                                  setSimCustomOrders({});
                                 }}
-                                className="min-h-[38px] min-w-[38px] px-2 rounded-lg bg-slate-100 hover:bg-indigo-100 active:bg-indigo-200 text-slate-800 hover:text-indigo-900 font-mono text-xs font-extrabold border border-slate-200 transition cursor-pointer shrink-0"
+                                className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                                  simTimeBasis === opt.id
+                                    ? 'bg-white text-slate-900 shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'
+                                }`}
                               >
-                                {letter}
+                                {opt.label}
                               </button>
                             ))}
                           </div>
+                        </div>
+
+                        <div>
+                          <span className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                            Dual Scoring Rules
+                          </span>
+                          <select
+                            value={simScoringFormat}
+                            onChange={(e) => setSimScoringFormat(e.target.value)}
+                            className="px-3 py-1.5 text-xs font-bold bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          >
+                            <option value="DUAL_9">
+                              9-4-3-2-1 Ind / 11-4-2 Relay (Max 3 Ind / 2 Rel)
+                            </option>
+                            <option value="DUAL_6">
+                              6-4-3-2-1 Ind / 8-4-2 Relay (6-Lane Pool)
+                            </option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <span className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                            Filter Events
+                          </span>
+                          <div className="flex bg-slate-200/70 p-0.5 rounded-lg text-xs font-bold">
+                            {['ALL', 'Women', 'Men'].map((g) => (
+                              <button
+                                key={g}
+                                type="button"
+                                onClick={() => setSimGenderView(g)}
+                                className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                                  simGenderView === g
+                                    ? 'bg-white text-slate-900 shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                              >
+                                {g === 'ALL' ? 'All' : g}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      {overrideCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSimCustomOrders({});
+                            setSimScratchedIds(new Set());
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-amber-600 hover:bg-amber-500 text-white shadow-xs transition cursor-pointer self-start lg:self-end"
+                        >
+                          Reset All &quot;What-If&quot; Flips ({overrideCount})
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Live Projected Women's & Men's Scoreboards */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {/* Women's Projected Scoreboard */}
+                      <div className="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                          <span className="text-xs font-extrabold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                            <Trophy className="w-4 h-4 text-amber-400" />
+                            Projected Women&apos;s Dual Score
+                          </span>
+                          {womenStandings.length >= 2 && (
+                            <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-white/10 text-slate-200">
+                              Margin: {Math.abs(womenStandings[0].womenPts - womenStandings[1].womenPts)} pts
+                            </span>
+                          )}
+                        </div>
+                        <div className="space-y-2">
+                          {womenStandings.map((t, idx) => {
+                            const hex = getTeamHexColor(t.code, t.name);
+                            return (
+                              <div
+                                key={`sim-w-${t.code}`}
+                                className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl ${
+                                  idx === 0 && t.womenPts > 0
+                                    ? 'bg-white/15 border border-cyan-400/40'
+                                    : 'bg-white/5 border border-white/10'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span
+                                    className="w-3 h-6 rounded-xs shrink-0"
+                                    style={{ backgroundColor: hex }}
+                                  />
+                                  <span className="font-bold text-sm truncate">{t.name}</span>
+                                </div>
+                                <span className="font-mono text-xl font-black text-white tabular-nums">
+                                  {t.womenPts}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Men's Projected Scoreboard */}
+                      <div className="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                          <span className="text-xs font-extrabold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                            <Trophy className="w-4 h-4 text-amber-400" />
+                            Projected Men&apos;s Dual Score
+                          </span>
+                          {menStandings.length >= 2 && (
+                            <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-white/10 text-slate-200">
+                              Margin: {Math.abs(menStandings[0].menPts - menStandings[1].menPts)} pts
+                            </span>
+                          )}
+                        </div>
+                        <div className="space-y-2">
+                          {menStandings.map((t, idx) => {
+                            const hex = getTeamHexColor(t.code, t.name);
+                            return (
+                              <div
+                                key={`sim-m-${t.code}`}
+                                className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl ${
+                                  idx === 0 && t.menPts > 0
+                                    ? 'bg-white/15 border border-cyan-400/40'
+                                    : 'bg-white/5 border border-white/10'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span
+                                    className="w-3 h-6 rounded-xs shrink-0"
+                                    style={{ backgroundColor: hex }}
+                                  />
+                                  <span className="font-bold text-sm truncate">{t.name}</span>
+                                </div>
+                                <span className="font-mono text-xl font-black text-white tabular-nums">
+                                  {t.menPts}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Event-by-Event Interactive What-If Breakdown */}
+                    <div className="space-y-4">
+                      {visibleEvents.map((evGrp) => (
+                        <div
+                          key={evGrp.key}
+                          className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs"
+                        >
+                          <div className="bg-slate-100 px-4 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="px-2 py-0.5 rounded bg-slate-900 text-white font-mono text-[11px] font-bold">
+                                #{evGrp.eventNumber}
+                              </span>
+                              <span className="font-extrabold text-xs sm:text-sm text-slate-900">
+                                {evGrp.eventLabel}
+                              </span>
+                              {evGrp.hasOverride && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                                  Custom Order Active
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              {parsedData.teams.map((t) => {
+                                const pts = evGrp.eventTeamPts.get(t.code) || 0;
+                                const hex = getTeamHexColor(t.code, t.name);
+                                return (
+                                  <span
+                                    key={t.code}
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-slate-200 font-mono text-[11px] font-bold text-slate-800"
+                                  >
+                                    <span
+                                      className="w-2 h-2 rounded-full"
+                                      style={{ backgroundColor: hex }}
+                                    />
+                                    <span>{t.code}:</span>
+                                    <span className="text-indigo-700">+{pts}</span>
+                                  </span>
+                                );
+                              })}
+                              {evGrp.hasOverride && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSimCustomOrders((prev) => {
+                                      const next = { ...prev };
+                                      delete next[evGrp.key];
+                                      return next;
+                                    })
+                                  }
+                                  className="text-[11px] font-bold text-indigo-700 hover:underline ml-1 cursor-pointer"
+                                >
+                                  Reset Event
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs">
+                              <thead className="bg-slate-50 text-slate-500 font-bold uppercase text-[10px] border-b border-slate-100">
+                                <tr>
+                                  <th className="py-2 px-3 w-16 text-center">Sim Place</th>
+                                  <th className="py-2 px-3">
+                                    {evGrp.isRelay ? 'Relay Squad' : 'Swimmer'}
+                                  </th>
+                                  <th className="py-2 px-3">Team</th>
+                                  <th className="py-2 px-3 text-right">Time Basis</th>
+                                  <th className="py-2 px-3 text-center w-20">Points</th>
+                                  <th className="py-2 px-3 text-right w-36">What-If Controls</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {evGrp.scoredRows.map((rowObj, rIdx) => {
+                                  const {
+                                    entry,
+                                    metric,
+                                    isScratched,
+                                    simPlace,
+                                    awardedPts,
+                                    isExhibitionCapped,
+                                  } = rowObj;
+                                  const teamHex = getTeamHexColor(entry.teamCode, entry.teamName);
+                                  const labelName = evGrp.isRelay
+                                    ? entry.relayTitle ||
+                                      `${entry.teamName} "${entry.relayLetter || 'A'}"`
+                                    : formatSwimmerDisplay(
+                                        entry.swimmerName,
+                                        entry.preferredFirst
+                                      );
+
+                                  return (
+                                    <tr
+                                      key={entry.id}
+                                      style={{ boxShadow: `inset 4px 0 0 ${teamHex}` }}
+                                      className={
+                                        isScratched
+                                          ? 'bg-slate-50 text-slate-400 line-through'
+                                          : 'hover:bg-slate-50/70'
+                                      }
+                                    >
+                                      <td className="py-2 px-3 text-center font-mono font-black text-slate-800">
+                                        {simPlace ? `#${simPlace}` : '—'}
+                                      </td>
+                                      <td className="py-2 px-3 font-bold text-slate-900">
+                                        {evGrp.isRelay ? (
+                                          labelName
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              openSwimmerProfile(
+                                                labelName,
+                                                normalizeEventKey(evGrp.eventLabel)
+                                              )
+                                            }
+                                            className="text-left hover:text-indigo-700 hover:underline cursor-pointer"
+                                          >
+                                            {labelName}
+                                          </button>
+                                        )}
+                                        {!evGrp.isRelay && entry.classYear
+                                          ? ` (${entry.classYear})`
+                                          : ''}
+                                      </td>
+                                      <td className="py-2 px-3 text-slate-600">{entry.teamName}</td>
+                                      <td className="py-2 px-3 text-right font-mono">
+                                        <span className="font-bold text-slate-900">
+                                          {metric.displayTime}
+                                        </span>
+                                        {metric.sourceTag && (
+                                          <span className="ml-1 text-[10px] font-sans text-slate-400">
+                                            ({metric.sourceTag})
+                                          </span>
+                                        )}
+                                      </td>
+                                      <td className="py-2 px-3 text-center font-mono">
+                                        {awardedPts > 0 ? (
+                                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-black">
+                                            +{awardedPts}
+                                          </span>
+                                        ) : isExhibitionCapped ? (
+                                          <span
+                                            title="Max scoring entries per team reached"
+                                            className="text-[10px] font-sans font-semibold text-slate-400"
+                                          >
+                                            Exh (0)
+                                          </span>
+                                        ) : (
+                                          <span className="text-slate-400">0</span>
+                                        )}
+                                      </td>
+                                      <td className="py-2 px-3 text-right">
+                                        <div className="inline-flex items-center gap-1">
+                                          <button
+                                            type="button"
+                                            disabled={rIdx === 0 || isScratched}
+                                            onClick={() => moveSimulatedEntry(evGrp, rIdx, -1)}
+                                            title="Move up 1 place"
+                                            className="p-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-30 text-slate-700 cursor-pointer"
+                                          >
+                                            <ChevronUp className="w-3.5 h-3.5" />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={
+                                              rIdx === evGrp.scoredRows.length - 1 || isScratched
+                                            }
+                                            onClick={() => moveSimulatedEntry(evGrp, rIdx, 1)}
+                                            title="Move down 1 place"
+                                            className="p-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-30 text-slate-700 cursor-pointer"
+                                          >
+                                            <ChevronDown className="w-3.5 h-3.5" />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setSimScratchedIds((prev) => {
+                                                const next = new Set(prev);
+                                                if (next.has(entry.id)) next.delete(entry.id);
+                                                else next.add(entry.id);
+                                                return next;
+                                              });
+                                            }}
+                                            className={`px-2 py-0.5 rounded text-[10px] font-bold border transition cursor-pointer ${
+                                              isScratched
+                                                ? 'bg-amber-100 text-amber-900 border-amber-300'
+                                                : 'bg-white text-slate-500 border-slate-200 hover:text-red-600 hover:border-red-200'
+                                            }`}
+                                          >
+                                            {isScratched ? 'Restore' : 'DQ / Scr'}
+                                          </button>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* SUB-TAB 2: ACTIVE ROSTER OVERVIEW */}
+              {inMeetSubTab === 'roster' && (() => {
+                const activeAthletes = masterRoster
+                  .filter((a) => a.isActive)
+                  .filter((a) => {
+                    if (inMeetGenderFilter !== 'ALL' && a.gender !== inMeetGenderFilter) return false;
+                    if (inMeetSearch.trim() !== '') {
+                      const q = inMeetSearch.toLowerCase();
+                      const hay = `${a.canonicalName} ${(a.aliases || []).join(' ')}`.toLowerCase();
+                      if (!hay.includes(q)) return false;
+                    }
+                    return true;
+                  })
+                  .sort((a, b) => compareByLastName(a.canonicalName, b.canonicalName));
+
+                const targetPool = (benchmarkIndex.byEvent[inMeetTargetEventKey] || []).slice();
+                const bestByTargetAth = new Map();
+                targetPool.forEach((rec) => {
+                  if (
+                    !bestByTargetAth.has(rec.swimmerKey) ||
+                    rec.seconds < bestByTargetAth.get(rec.swimmerKey).seconds
+                  ) {
+                    bestByTargetAth.set(rec.swimmerKey, rec);
+                  }
+                });
+                const sortedTargetBests = Array.from(bestByTargetAth.values()).sort(
+                  (a, b) => a.seconds - b.seconds
+                );
+                const targetRecord = sortedTargetBests[0] || null;
+                const targetTop10Cut = sortedTargetBests[9] || null;
+                const targetFrRecord =
+                  targetPool
+                    .filter((r) => normalizeClass(r.classYear) === 'FR')
+                    .sort((a, b) => a.seconds - b.seconds)[0] || null;
+
+                const seasonStart = getCurrentSeasonStart();
+
+                return (
+                  <div className="p-5 sm:p-6 space-y-5">
+                    {/* Search, Gender Filter, & Target Event Cut Strip */}
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+                        <div className="md:col-span-5 relative">
+                          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            value={inMeetSearch}
+                            onChange={(e) => setInMeetSearch(e.target.value)}
+                            placeholder="Search active swimmer..."
+                            className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          />
+                        </div>
+
+                        <div className="md:col-span-3 flex bg-slate-200/70 p-0.5 rounded-lg text-xs font-bold">
+                          {['ALL', 'Women', 'Men'].map((g) => (
+                            <button
+                              key={g}
+                              type="button"
+                              onClick={() => {
+                                setInMeetGenderFilter(g);
+                                if (g === 'Men' && inMeetTargetEventKey.startsWith('women')) {
+                                  setInMeetTargetEventKey('men 50 freestyle');
+                                } else if (g === 'Women' && inMeetTargetEventKey.startsWith('men')) {
+                                  setInMeetTargetEventKey('women 50 freestyle');
+                                }
+                              }}
+                              className={`flex-1 py-1.5 rounded-md transition cursor-pointer ${
+                                inMeetGenderFilter === g
+                                  ? 'bg-white text-slate-900 shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900'
+                              }`}
+                            >
+                              {g === 'ALL' ? 'All' : g}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="md:col-span-4">
+                          <select
+                            value={inMeetTargetEventKey}
+                            onChange={(e) => setInMeetTargetEventKey(e.target.value)}
+                            className="w-full px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          >
+                            {CANONICAL_EVENTS.filter((ev) => !ev.toLowerCase().includes('relay')).map(
+                              (ev) => (
+                                <option key={ev} value={ev.toLowerCase()}>
+                                  Target Cuts: {ev}
+                                </option>
+                              )
+                            )}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-xs">
+                        <div className="bg-white border border-amber-200 rounded-lg px-3 py-2">
+                          <span className="text-[10px] font-bold uppercase text-amber-800 block">
+                            #1 Program Record
+                          </span>
+                          <span className="font-bold text-slate-900">
+                            {targetRecord
+                              ? `${targetRecord.time} — ${targetRecord.swimmerName}`
+                              : 'No mark in DB'}
+                          </span>
+                        </div>
+                        <div className="bg-white border border-indigo-200 rounded-lg px-3 py-2">
+                          <span className="text-[10px] font-bold uppercase text-indigo-800 block">
+                            #10 All-Time Cut
+                          </span>
+                          <span className="font-bold text-slate-900">
+                            {targetTop10Cut
+                              ? `${targetTop10Cut.time} — ${targetTop10Cut.swimmerName}`
+                              : `Open spot (${sortedTargetBests.length}/10)`}
+                          </span>
+                        </div>
+                        <div className="bg-white border border-cyan-200 rounded-lg px-3 py-2">
+                          <span className="text-[10px] font-bold uppercase text-cyan-800 block">
+                            Freshman (FR) Record
+                          </span>
+                          <span className="font-bold text-slate-900">
+                            {targetFrRecord
+                              ? `${targetFrRecord.time} — ${targetFrRecord.swimmerName}`
+                              : 'No FR mark in DB'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {activeAthletes.length === 0 ? (
+                      <div className="text-center py-10 text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
+                        No active swimmers match the current filter. Manage active athletes in{' '}
+                        <strong>Section 1 → Master Roster</strong>.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {activeAthletes.map((ath) => {
+                          const swKey = normalizeSwimmerKey(ath.canonicalName);
+                          const athOfficial = historicalRecords.filter((r) => {
+                            if (r.isOfficial === false) return false;
+                            const m = resolveMasterAthlete(r.swimmerName);
+                            return normalizeSwimmerKey(m ? m.canonicalName : r.swimmerName) === swKey;
+                          });
+
+                          const isSplit = (r) =>
+                            r.swimType === 'INTERMEDIATE_SPLIT' ||
+                            String(r.place || '').toUpperCase() === 'S';
+                          const isLeadOff = (r) =>
+                            r.swimType === 'RELAY_LEADOFF' ||
+                            String(r.place || '').toUpperCase() === 'R' ||
+                            String(r.place || '').toUpperCase() === 'LR';
+                          const isPureOfficial = (r) => !isSplit(r) && !isLeadOff(r);
+
+                          const evMap = new Map();
+                          const ensureEv = (r) => {
+                            if (!evMap.has(r.eventKey)) {
+                              evMap.set(r.eventKey, {
+                                eventKey: r.eventKey,
+                                eventLabel: r.eventLabel || toTitleEventLabel(r.eventKey),
+                                officialPb: null,
+                                officialSb: null,
+                                leadOffPb: null,
+                                leadOffSb: null,
+                                splitPb: null,
+                                splitSb: null,
+                              });
+                            }
+                            return evMap.get(r.eventKey);
+                          };
+
+                          athOfficial
+                            .filter((r) => r.eventKey)
+                            .forEach((r) => {
+                              const entry = ensureEv(r);
+                              const inSeason = Boolean(r.dateObj && r.dateObj >= seasonStart);
+                              if (isSplit(r)) {
+                                if (!entry.splitPb || r.seconds < entry.splitPb.seconds) {
+                                  entry.splitPb = r;
+                                }
+                                if (inSeason && (!entry.splitSb || r.seconds < entry.splitSb.seconds)) {
+                                  entry.splitSb = r;
+                                }
+                              } else if (isLeadOff(r)) {
+                                if (!entry.leadOffPb || r.seconds < entry.leadOffPb.seconds) {
+                                  entry.leadOffPb = r;
+                                }
+                                if (
+                                  inSeason &&
+                                  (!entry.leadOffSb || r.seconds < entry.leadOffSb.seconds)
+                                ) {
+                                  entry.leadOffSb = r;
+                                }
+                              } else if (isPureOfficial(r)) {
+                                if (!entry.officialPb || r.seconds < entry.officialPb.seconds) {
+                                  entry.officialPb = r;
+                                }
+                                if (
+                                  inSeason &&
+                                  (!entry.officialSb || r.seconds < entry.officialSb.seconds)
+                                ) {
+                                  entry.officialSb = r;
+                                }
+                              }
+                            });
+
+                          const topEvents = Array.from(evMap.values())
+                            .map((ev) => {
+                              const primaryCareer = ev.officialPb || ev.leadOffPb || ev.splitPb;
+                              const primarySeason = ev.officialSb;
+                              const fasterCareerLeadOff =
+                                ev.leadOffPb &&
+                                (!ev.officialPb ||
+                                  ev.leadOffPb.seconds < ev.officialPb.seconds - 0.005)
+                                  ? ev.leadOffPb
+                                  : null;
+                              const fasterSeasonLeadOff =
+                                ev.leadOffSb &&
+                                (!ev.officialSb ||
+                                  ev.leadOffSb.seconds < ev.officialSb.seconds - 0.005)
+                                  ? ev.leadOffSb
+                                  : null;
+                              const fasterCareerSplit =
+                                ev.splitPb &&
+                                (!ev.officialPb ||
+                                  ev.splitPb.seconds < ev.officialPb.seconds - 0.005)
+                                  ? ev.splitPb
+                                  : null;
+                              const fasterSeasonSplit =
+                                ev.splitSb &&
+                                (!ev.officialSb ||
+                                  ev.splitSb.seconds < ev.officialSb.seconds - 0.005)
+                                  ? ev.splitSb
+                                  : null;
+
+                              const careerMatchesSeason = Boolean(
+                                primaryCareer &&
+                                  primarySeason &&
+                                  (primaryCareer.id === primarySeason.id ||
+                                    (Math.abs(primaryCareer.seconds - primarySeason.seconds) <
+                                      0.005 &&
+                                      primaryCareer.date === primarySeason.date))
+                              );
+
+                              return {
+                                ...ev,
+                                primaryCareer,
+                                primarySeason,
+                                careerMatchesSeason,
+                                fasterCareerLeadOff,
+                                fasterSeasonLeadOff,
+                                fasterCareerSplit,
+                                fasterSeasonSplit,
+                              };
+                            })
+                            .filter((ev) => ev.primaryCareer)
+                            .slice(0, 6);
+
+                          const meetSwims = parsedData
+                            ? parsedData.individualResults.filter((entry) => {
+                                const disp = formatSwimmerDisplay(
+                                  entry.swimmerName,
+                                  entry.preferredFirst
+                                );
+                                const m = resolveMasterAthlete(disp);
+                                return (
+                                  normalizeSwimmerKey(m ? m.canonicalName : disp) === swKey
+                                );
+                              })
+                            : [];
+
+                          return (
+                            <div
+                              key={ath.id}
+                              className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:border-indigo-300 transition flex flex-col justify-between space-y-3"
+                            >
+                              <div className="space-y-2.5">
+                                <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2">
+                                  <div>
+                                    <button
+                                      type="button"
+                                      onClick={() => openSwimmerProfile(ath.canonicalName)}
+                                      className="font-extrabold text-sm text-slate-900 hover:text-indigo-700 hover:underline text-left cursor-pointer"
+                                    >
+                                      {ath.canonicalName}
+                                    </button>
+                                    <div className="text-[11px] text-slate-500">
+                                      {ath.gender} • Active Roster
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => openSwimmerProfile(ath.canonicalName)}
+                                    className="text-[11px] font-bold text-indigo-700 hover:underline shrink-0 cursor-pointer"
+                                  >
+                                    Profile →
+                                  </button>
+                                </div>
+
+                                {topEvents.length === 0 ? (
+                                  <div className="text-xs text-slate-400 italic py-2">
+                                    No committed individual times in DB yet.
+                                  </div>
+                                ) : (
+                                  <div className="overflow-x-auto border border-slate-100 rounded-lg">
+                                    <table className="w-full text-left text-[11px]">
+                                      <thead className="bg-slate-50 text-slate-500 font-bold uppercase text-[9px] border-b border-slate-100">
+                                        <tr>
+                                          <th className="py-1.5 px-2">Event</th>
+                                          <th className="py-1.5 px-2">Season Best</th>
+                                          <th className="py-1.5 px-2">Career Best</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-slate-100">
+                                        {topEvents.map((ev) => (
+                                          <tr key={ev.eventKey} className="align-top">
+                                            <td className="py-1.5 px-2 font-bold text-slate-800">
+                                              {ev.eventLabel.replace(/^(Women|Men)\s+/i, '')}
+                                            </td>
+                                            <td className="py-1.5 px-2 font-mono">
+                                              {ev.primarySeason ? (
+                                                <div>
+                                                  <div className="font-bold text-cyan-800">
+                                                    {ev.primarySeason.time}
+                                                  </div>
+                                                  <div className="text-[9px] text-slate-400">
+                                                    {formatDisplayDateMDY(ev.primarySeason.date)}
+                                                  </div>
+                                                </div>
+                                              ) : (
+                                                <span className="text-slate-400 font-bold">—</span>
+                                              )}
+                                              {ev.fasterSeasonLeadOff && (
+                                                <div className="mt-0.5 text-[10px] font-bold text-purple-700">
+                                                  {ev.fasterSeasonLeadOff.time} (R)
+                                                  <span className="block text-[9px] font-normal text-purple-500">
+                                                    {formatDisplayDateMDY(
+                                                      ev.fasterSeasonLeadOff.date
+                                                    )}
+                                                  </span>
+                                                </div>
+                                              )}
+                                              {ev.fasterSeasonSplit && (
+                                                <div className="mt-0.5 text-[10px] font-bold text-amber-700">
+                                                  {ev.fasterSeasonSplit.time} (S)
+                                                  <span className="block text-[9px] font-normal text-amber-600">
+                                                    {formatDisplayDateMDY(
+                                                      ev.fasterSeasonSplit.date
+                                                    )}
+                                                  </span>
+                                                </div>
+                                              )}
+                                            </td>
+                                            <td className="py-1.5 px-2 font-mono">
+                                              {ev.careerMatchesSeason ? (
+                                                <span className="font-sans text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                                  Same
+                                                </span>
+                                              ) : ev.primaryCareer ? (
+                                                <div>
+                                                  <div className="font-bold text-slate-900">
+                                                    {ev.primaryCareer.time}
+                                                    {isLeadOff(ev.primaryCareer) ? ' (R)' : ''}
+                                                    {isSplit(ev.primaryCareer) ? ' (S)' : ''}
+                                                  </div>
+                                                  <div className="text-[9px] text-slate-400">
+                                                    {formatDisplayDateMDY(ev.primaryCareer.date)}
+                                                  </div>
+                                                </div>
+                                              ) : (
+                                                <span className="text-slate-400">—</span>
+                                              )}
+                                              {ev.fasterCareerLeadOff &&
+                                                ev.fasterCareerLeadOff.id !==
+                                                  ev.primaryCareer?.id && (
+                                                  <div className="mt-0.5 text-[10px] font-bold text-purple-700">
+                                                    {ev.fasterCareerLeadOff.time} (R)
+                                                    <span className="block text-[9px] font-normal text-purple-500">
+                                                      {formatDisplayDateMDY(
+                                                        ev.fasterCareerLeadOff.date
+                                                      )}
+                                                    </span>
+                                                  </div>
+                                                )}
+                                              {ev.fasterCareerSplit &&
+                                                ev.fasterCareerSplit.id !==
+                                                  ev.primaryCareer?.id && (
+                                                  <div className="mt-0.5 text-[10px] font-bold text-amber-700">
+                                                    {ev.fasterCareerSplit.time} (S)
+                                                    <span className="block text-[9px] font-normal text-amber-600">
+                                                      {formatDisplayDateMDY(
+                                                        ev.fasterCareerSplit.date
+                                                      )}
+                                                    </span>
+                                                  </div>
+                                                )}
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                )}
+                              </div>
+
+                              {meetSwims.length > 0 && (
+                                <div className="pt-2 border-t border-slate-100 space-y-1">
+                                  <div className="text-[10px] font-bold uppercase text-indigo-700">
+                                    Loaded Meet Swims
+                                  </div>
+                                  {meetSwims.map((ms) => (
+                                    <div
+                                      key={ms.id}
+                                      className="flex items-center justify-between text-[11px] text-slate-700"
+                                    >
+                                      <span className="truncate">
+                                        {ms.eventLabel.replace(/^(Women|Men)\s+/i, '')}
+                                      </span>
+                                      <span className="font-mono font-bold text-indigo-900">
+                                        {ms.finalsTime !== 'NT'
+                                          ? ms.finalsTime
+                                          : ms.seedTime || 'NT'}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* SUB-TAB 2B: RELAY LINEUP OPTIMIZER & SPLIT FORECASTER */}
+              {inMeetSubTab === 'relayopt' && (() => {
+                const relayEventSpecs = {
+                  'women 200 freestyle relay': {
+                    gender: 'Women',
+                    isMedley: false,
+                    legs: [
+                      { label: 'Leg 1 (Lead-Off Free)', eventKey: 'women 50 freestyle', isLeadOff: true },
+                      { label: 'Leg 2 (Flying Free)', eventKey: 'women 50 freestyle', isLeadOff: false },
+                      { label: 'Leg 3 (Flying Free)', eventKey: 'women 50 freestyle', isLeadOff: false },
+                      { label: 'Leg 4 (Anchor Free)', eventKey: 'women 50 freestyle', isLeadOff: false },
+                    ],
+                  },
+                  'women 400 freestyle relay': {
+                    gender: 'Women',
+                    isMedley: false,
+                    legs: [
+                      { label: 'Leg 1 (Lead-Off Free)', eventKey: 'women 100 freestyle', isLeadOff: true },
+                      { label: 'Leg 2 (Flying Free)', eventKey: 'women 100 freestyle', isLeadOff: false },
+                      { label: 'Leg 3 (Flying Free)', eventKey: 'women 100 freestyle', isLeadOff: false },
+                      { label: 'Leg 4 (Anchor Free)', eventKey: 'women 100 freestyle', isLeadOff: false },
+                    ],
+                  },
+                  'women 800 freestyle relay': {
+                    gender: 'Women',
+                    isMedley: false,
+                    legs: [
+                      { label: 'Leg 1 (Lead-Off Free)', eventKey: 'women 200 freestyle', isLeadOff: true },
+                      { label: 'Leg 2 (Flying Free)', eventKey: 'women 200 freestyle', isLeadOff: false },
+                      { label: 'Leg 3 (Flying Free)', eventKey: 'women 200 freestyle', isLeadOff: false },
+                      { label: 'Leg 4 (Anchor Free)', eventKey: 'women 200 freestyle', isLeadOff: false },
+                    ],
+                  },
+                  'women 200 medley relay': {
+                    gender: 'Women',
+                    isMedley: true,
+                    legs: [
+                      { label: 'Leg 1 (50 Back)', eventKey: 'women 50 backstroke', isLeadOff: true },
+                      { label: 'Leg 2 (50 Breast)', eventKey: 'women 50 breaststroke', isLeadOff: false },
+                      { label: 'Leg 3 (50 Fly)', eventKey: 'women 50 butterfly', isLeadOff: false },
+                      { label: 'Leg 4 (50 Free)', eventKey: 'women 50 freestyle', isLeadOff: false },
+                    ],
+                  },
+                  'women 400 medley relay': {
+                    gender: 'Women',
+                    isMedley: true,
+                    legs: [
+                      { label: 'Leg 1 (100 Back)', eventKey: 'women 100 backstroke', isLeadOff: true },
+                      { label: 'Leg 2 (100 Breast)', eventKey: 'women 100 breaststroke', isLeadOff: false },
+                      { label: 'Leg 3 (100 Fly)', eventKey: 'women 100 butterfly', isLeadOff: false },
+                      { label: 'Leg 4 (100 Free)', eventKey: 'women 100 freestyle', isLeadOff: false },
+                    ],
+                  },
+                  'men 200 freestyle relay': {
+                    gender: 'Men',
+                    isMedley: false,
+                    legs: [
+                      { label: 'Leg 1 (Lead-Off Free)', eventKey: 'men 50 freestyle', isLeadOff: true },
+                      { label: 'Leg 2 (Flying Free)', eventKey: 'men 50 freestyle', isLeadOff: false },
+                      { label: 'Leg 3 (Flying Free)', eventKey: 'men 50 freestyle', isLeadOff: false },
+                      { label: 'Leg 4 (Anchor Free)', eventKey: 'men 50 freestyle', isLeadOff: false },
+                    ],
+                  },
+                  'men 400 freestyle relay': {
+                    gender: 'Men',
+                    isMedley: false,
+                    legs: [
+                      { label: 'Leg 1 (Lead-Off Free)', eventKey: 'men 100 freestyle', isLeadOff: true },
+                      { label: 'Leg 2 (Flying Free)', eventKey: 'men 100 freestyle', isLeadOff: false },
+                      { label: 'Leg 3 (Flying Free)', eventKey: 'men 100 freestyle', isLeadOff: false },
+                      { label: 'Leg 4 (Anchor Free)', eventKey: 'men 100 freestyle', isLeadOff: false },
+                    ],
+                  },
+                  'men 800 freestyle relay': {
+                    gender: 'Men',
+                    isMedley: false,
+                    legs: [
+                      { label: 'Leg 1 (Lead-Off Free)', eventKey: 'men 200 freestyle', isLeadOff: true },
+                      { label: 'Leg 2 (Flying Free)', eventKey: 'men 200 freestyle', isLeadOff: false },
+                      { label: 'Leg 3 (Flying Free)', eventKey: 'men 200 freestyle', isLeadOff: false },
+                      { label: 'Leg 4 (Anchor Free)', eventKey: 'men 200 freestyle', isLeadOff: false },
+                    ],
+                  },
+                  'men 200 medley relay': {
+                    gender: 'Men',
+                    isMedley: true,
+                    legs: [
+                      { label: 'Leg 1 (50 Back)', eventKey: 'men 50 backstroke', isLeadOff: true },
+                      { label: 'Leg 2 (50 Breast)', eventKey: 'men 50 breaststroke', isLeadOff: false },
+                      { label: 'Leg 3 (50 Fly)', eventKey: 'men 50 butterfly', isLeadOff: false },
+                      { label: 'Leg 4 (50 Free)', eventKey: 'men 50 freestyle', isLeadOff: false },
+                    ],
+                  },
+                  'men 400 medley relay': {
+                    gender: 'Men',
+                    isMedley: true,
+                    legs: [
+                      { label: 'Leg 1 (100 Back)', eventKey: 'men 100 backstroke', isLeadOff: true },
+                      { label: 'Leg 2 (100 Breast)', eventKey: 'men 100 breaststroke', isLeadOff: false },
+                      { label: 'Leg 3 (100 Fly)', eventKey: 'men 100 butterfly', isLeadOff: false },
+                      { label: 'Leg 4 (100 Free)', eventKey: 'men 100 freestyle', isLeadOff: false },
+                    ],
+                  },
+                };
+
+                const spec =
+                  relayEventSpecs[relayOptEventKey] || relayEventSpecs['women 200 medley relay'];
+                const seasonStart = getCurrentSeasonStart();
+
+                const activeGenderRoster = masterRoster
+                  .filter((a) => a.isActive && a.gender === spec.gender)
+                  .sort((a, b) => compareByLastName(a.canonicalName, b.canonicalName));
+
+                // Map each active swimmer's flat-start bests (PB or SB) across the needed leg events
+                const neededEventKeys = Array.from(new Set(spec.legs.map((l) => l.eventKey)));
+                const swimmerBestByEvent = new Map();
+
+                activeGenderRoster.forEach((ath) => {
+                  const swKey = normalizeSwimmerKey(ath.canonicalName);
+                  const evMap = new Map();
+                  neededEventKeys.forEach((evK) => {
+                    const pool = historicalRecords.filter((r) => {
+                      if (r.isOfficial === false || r.eventKey !== evK) return false;
+                      const m = resolveMasterAthlete(r.swimmerName);
+                      const rKey = normalizeSwimmerKey(m ? m.canonicalName : r.swimmerName);
+                      if (rKey !== swKey) return false;
+                      if (relayOptBasis === 'SB') {
+                        return Boolean(r.dateObj && r.dateObj >= seasonStart);
+                      }
+                      return true;
+                    });
+                    if (pool.length > 0) {
+                      const bestRec = pool.reduce((best, cur) =>
+                        cur.seconds < best.seconds ? cur : best
+                      );
+                      evMap.set(evK, bestRec);
+                    }
+                  });
+                  swimmerBestByEvent.set(swKey, {
+                    swimmerKey: swKey,
+                    canonicalName: ath.canonicalName,
+                    evMap,
+                  });
+                });
+
+                const availableSwimmers = activeGenderRoster
+                  .map((ath) => swimmerBestByEvent.get(normalizeSwimmerKey(ath.canonicalName)))
+                  .filter((item) => item && !relayOptExcludedKeys.has(item.swimmerKey));
+
+                // Compute optimal 4-swimmer assignment (exact 4! permutation search across top 8 per stroke for Medley, or top 4 fastest for Free Relay)
+                const solveBestRelayLineup = (candidatePool) => {
+                  if (candidatePool.length < 4) return null;
+
+                  if (!spec.isMedley) {
+                    const evK = spec.legs[0].eventKey;
+                    const ranked = candidatePool
+                      .filter((c) => c.evMap.has(evK))
+                      .sort((a, b) => a.evMap.get(evK).seconds - b.evMap.get(evK).seconds);
+                    if (ranked.length < 4) return null;
+
+                    // Put fastest flat-start swimmer on Lead-Off (or keep top 4 ordered)
+                    const chosen = ranked.slice(0, 4);
+                    return chosen.map((athObj, idx) => {
+                      const rec = athObj.evMap.get(evK);
+                      const projSec =
+                        idx === 0 ? rec.seconds : Math.max(0.1, rec.seconds + relayOptExchangeDelta);
+                      return {
+                        legIdx: idx,
+                        swimmerKey: athObj.swimmerKey,
+                        swimmerName: athObj.canonicalName,
+                        flatSec: rec.seconds,
+                        flatTime: rec.time,
+                        sourceLabel:
+                          rec.swimType === 'INTERMEDIATE_SPLIT' || rec.place === 'S'
+                            ? 'Split (S)'
+                            : rec.swimType === 'RELAY_LEADOFF' || rec.place === 'R'
+                            ? 'Lead-Off (R)'
+                            : 'Official',
+                        projSec,
+                        projTime: secondsToTime(projSec),
+                      };
+                    });
+                  }
+
+                  // Medley Relay: take top 8 candidates per stroke and find minimum-sum 4-distinct-swimmer assignment
+                  const legPools = spec.legs.map((leg) =>
+                    candidatePool
+                      .filter((c) => c.evMap.has(leg.eventKey))
+                      .sort(
+                        (a, b) =>
+                          a.evMap.get(leg.eventKey).seconds - b.evMap.get(leg.eventKey).seconds
+                      )
+                      .slice(0, 8)
+                  );
+                  if (legPools.some((p) => p.length === 0)) return null;
+
+                  let bestCombo = null;
+                  let bestTotal = Infinity;
+
+                  for (const s0 of legPools[0]) {
+                    for (const s1 of legPools[1]) {
+                      if (s1.swimmerKey === s0.swimmerKey) continue;
+                      for (const s2 of legPools[2]) {
+                        if (s2.swimmerKey === s0.swimmerKey || s2.swimmerKey === s1.swimmerKey)
+                          continue;
+                        for (const s3 of legPools[3]) {
+                          if (
+                            s3.swimmerKey === s0.swimmerKey ||
+                            s3.swimmerKey === s1.swimmerKey ||
+                            s3.swimmerKey === s2.swimmerKey
+                          )
+                            continue;
+
+                          const combo = [s0, s1, s2, s3];
+                          const total = combo.reduce((sum, athObj, idx) => {
+                            const baseSec = athObj.evMap.get(spec.legs[idx].eventKey).seconds;
+                            return (
+                              sum +
+                              (idx === 0
+                                ? baseSec
+                                : Math.max(0.1, baseSec + relayOptExchangeDelta))
+                            );
+                          }, 0);
+
+                          if (total < bestTotal) {
+                            bestTotal = total;
+                            bestCombo = combo;
+                          }
+                        }
+                      }
+                    }
+                  }
+
+                  if (!bestCombo) return null;
+                  return bestCombo.map((athObj, idx) => {
+                    const rec = athObj.evMap.get(spec.legs[idx].eventKey);
+                    const projSec =
+                      idx === 0 ? rec.seconds : Math.max(0.1, rec.seconds + relayOptExchangeDelta);
+                    return {
+                      legIdx: idx,
+                      swimmerKey: athObj.swimmerKey,
+                      swimmerName: athObj.canonicalName,
+                      flatSec: rec.seconds,
+                      flatTime: rec.time,
+                      sourceLabel:
+                        rec.swimType === 'INTERMEDIATE_SPLIT' || rec.place === 'S'
+                          ? 'Split (S)'
+                          : rec.swimType === 'RELAY_LEADOFF' || rec.place === 'R'
+                          ? 'Lead-Off (R)'
+                          : 'Official',
+                      projSec,
+                      projTime: secondsToTime(projSec),
+                    };
+                  });
+                };
+
+                const autoLineupA = solveBestRelayLineup(availableSwimmers);
+                const usedInA = new Set((autoLineupA || []).map((l) => l.swimmerKey));
+                const autoLineupB = solveBestRelayLineup(
+                  availableSwimmers.filter((s) => !usedInA.has(s.swimmerKey))
+                );
+
+                // Resolve effective lineup (applying any manual dropdown overrides)
+                const buildEffectiveLineup = (autoLegs, manualKeys) => {
+                  return spec.legs.map((leg, idx) => {
+                    const chosenKey = manualKeys[idx] || autoLegs?.[idx]?.swimmerKey || '';
+                    const athObj = chosenKey ? swimmerBestByEvent.get(chosenKey) : null;
+                    const rec = athObj ? athObj.evMap.get(leg.eventKey) : null;
+                    if (!athObj || !rec) {
+                      return {
+                        legIdx: idx,
+                        swimmerKey: chosenKey,
+                        swimmerName: athObj?.canonicalName || '',
+                        flatSec: null,
+                        flatTime: '—',
+                        sourceLabel: '',
+                        projSec: null,
+                        projTime: '—',
+                      };
+                    }
+                    const projSec =
+                      idx === 0 ? rec.seconds : Math.max(0.1, rec.seconds + relayOptExchangeDelta);
+                    return {
+                      legIdx: idx,
+                      swimmerKey: athObj.swimmerKey,
+                      swimmerName: athObj.canonicalName,
+                      flatSec: rec.seconds,
+                      flatTime: rec.time,
+                      sourceLabel:
+                        rec.swimType === 'INTERMEDIATE_SPLIT' || rec.place === 'S'
+                          ? 'Split (S)'
+                          : rec.swimType === 'RELAY_LEADOFF' || rec.place === 'R'
+                          ? 'Lead-Off (R)'
+                          : 'Official',
+                      projSec,
+                      projTime: secondsToTime(projSec),
+                    };
+                  });
+                };
+
+                const effectiveA = buildEffectiveLineup(autoLineupA, relayOptManualA);
+                const effectiveB = buildEffectiveLineup(autoLineupB, relayOptManualB);
+
+                const calcRelayTotal = (legsArr) => {
+                  if (legsArr.some((l) => l.projSec === null)) return null;
+                  return legsArr.reduce((acc, l) => acc + l.projSec, 0);
+                };
+
+                const totalSecA = calcRelayTotal(effectiveA);
+                const totalSecB = calcRelayTotal(effectiveB);
+
+                // Program Record, #10 Cut, and Qualifying Standards for this Relay
+                const relayHistRows = historicalRecords.filter(
+                  (r) => r.isOfficial !== false && r.eventKey === relayOptEventKey
+                );
+                const sortedRelayHist = [...relayHistRows].sort((a, b) => a.seconds - b.seconds);
+                const schoolRelayRec = sortedRelayHist[0] || null;
+                const tenthRelayRec = sortedRelayHist[9] || null;
+                const matchingRelayStds = qualStandards.filter(
+                  (s) => s.eventKey === relayOptEventKey
+                );
+
+                const renderSquadCard = (squadTitle, accentClass, legsArr, totalSec, manualArr, setManualArr) => {
+                  const hasManual = manualArr.some(Boolean);
+                  const duplicateKeys = new Set();
+                  const seen = new Set();
+                  legsArr.forEach((l) => {
+                    if (!l.swimmerKey) return;
+                    if (seen.has(l.swimmerKey)) duplicateKeys.add(l.swimmerKey);
+                    seen.add(l.swimmerKey);
+                  });
+
+                  const hitStds =
+                    totalSec !== null
+                      ? evaluateStandardsForSwim(
+                          toTitleEventLabel(relayOptEventKey),
+                          secondsToTime(totalSec)
+                        )
+                      : [];
+
+                  return (
+                    <div className="bg-slate-50/70 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`px-2.5 py-1 rounded-lg text-xs font-black uppercase ${accentClass}`}
+                          >
+                            {squadTitle}
+                          </span>
+                          {hasManual && (
+                            <button
+                              type="button"
+                              onClick={() => setManualArr(['', '', '', ''])}
+                              className="text-[11px] font-bold text-indigo-700 hover:underline cursor-pointer"
+                            >
+                              Reset to Optimal Auto-Pick
+                            </button>
+                          )}
+                        </div>
+                        <div className="text-right">
+                          <div className="text-[10px] font-bold uppercase text-slate-500">
+                            Projected Relay Time ({relayOptBasis})
+                          </div>
+                          <div className="text-xl sm:text-2xl font-mono font-black text-slate-900">
+                            {totalSec !== null ? secondsToTime(totalSec) : 'Incomplete'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {duplicateKeys.size > 0 && (
+                        <div className="bg-red-50 border border-red-200 text-red-800 px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                          <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                          <span>Warning: Same swimmer is assigned to multiple legs in this relay.</span>
+                        </div>
+                      )}
+
+                      {/* Benchmark Comparison Pills for Projected Time */}
+                      {totalSec !== null && (
+                        <div className="flex flex-wrap gap-1.5 text-[11px]">
+                          {schoolRelayRec && (
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-bold ${
+                                totalSec <= schoolRelayRec.seconds + 0.005
+                                  ? 'bg-amber-200 text-amber-950'
+                                  : 'bg-white border border-slate-200 text-slate-700'
+                              }`}
+                            >
+                              {totalSec <= schoolRelayRec.seconds + 0.005
+                                ? `Breaks School Record (${schoolRelayRec.time})!`
+                                : `${(totalSec - schoolRelayRec.seconds).toFixed(2)}s off Record (${schoolRelayRec.time})`}
+                            </span>
+                          )}
+                          {tenthRelayRec && (
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-bold ${
+                                totalSec <= tenthRelayRec.seconds + 0.005
+                                  ? 'bg-indigo-100 text-indigo-900'
+                                  : 'bg-white border border-slate-200 text-slate-600'
+                              }`}
+                            >
+                              {totalSec <= tenthRelayRec.seconds + 0.005
+                                ? `Top-10 Pace (#10: ${tenthRelayRec.time})`
+                                : `${(totalSec - tenthRelayRec.seconds).toFixed(2)}s off #10 (${tenthRelayRec.time})`}
+                            </span>
+                          )}
+                          {hitStds.map((std) => (
+                            <span
+                              key={std.id}
+                              className={`px-2 py-0.5 rounded-full font-bold ${getStandardBadgeStyle(
+                                std.label
+                              )}`}
+                            >
+                              Hits {std.label} ({std.time})
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* 4-Leg Lineup Rows */}
+                      <div className="space-y-2">
+                        {spec.legs.map((legSpec, idx) => {
+                          const legData = legsArr[idx];
+                          const candidatesForLeg = activeGenderRoster
+                            .map((ath) => {
+                              const k = normalizeSwimmerKey(ath.canonicalName);
+                              const item = swimmerBestByEvent.get(k);
+                              const rec = item?.evMap.get(legSpec.eventKey);
+                              return {
+                                swimmerKey: k,
+                                canonicalName: ath.canonicalName,
+                                rec,
+                                excluded: relayOptExcludedKeys.has(k),
+                              };
+                            })
+                            .filter((c) => c.rec)
+                            .sort((a, b) => a.rec.seconds - b.rec.seconds);
+
+                          return (
+                            <div
+                              key={idx}
+                              className="bg-white border border-slate-200 rounded-xl p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                            >
+                              <div className="flex-1 min-w-0">
+                                <div className="text-[10px] font-bold uppercase text-slate-500">
+                                  {legSpec.label}
+                                </div>
+                                <select
+                                  value={legData.swimmerKey}
+                                  onChange={(e) => {
+                                    const next = [...manualArr];
+                                    next[idx] = e.target.value;
+                                    setManualArr(next);
+                                  }}
+                                  className="mt-0.5 w-full px-2 py-1 text-xs font-bold bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                >
+                                  <option value="">-- Select Swimmer --</option>
+                                  {candidatesForLeg.map((c) => (
+                                    <option key={c.swimmerKey} value={c.swimmerKey}>
+                                      {c.canonicalName} — {c.rec.time}
+                                      {c.excluded ? ' (Unavailable)' : ''}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <div className="flex items-center gap-3 sm:text-right shrink-0 font-mono text-xs">
+                                <div>
+                                  <div className="text-[10px] font-sans text-slate-400">
+                                    Flat {relayOptBasis}
+                                    {legData.sourceLabel && legData.sourceLabel !== 'Official'
+                                      ? ` (${legData.sourceLabel})`
+                                      : ''}
+                                  </div>
+                                  <div className="font-semibold text-slate-700">
+                                    {legData.flatTime}
+                                  </div>
+                                </div>
+                                <div className="bg-indigo-50 border border-indigo-100 px-2.5 py-1 rounded-lg">
+                                  <div className="text-[10px] font-sans font-bold text-indigo-700">
+                                    {idx === 0 ? 'Lead-Off' : `Relay (${relayOptExchangeDelta >= 0 ? '+' : ''}${relayOptExchangeDelta.toFixed(2)}s)`}
+                                  </div>
+                                  <div className="font-black text-indigo-950">
+                                    {legData.projTime}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                };
+
+                return (
+                  <div className="p-5 sm:p-6 space-y-5">
+                    {/* Controls Bar */}
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                      <div className="md:col-span-5">
+                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                          Relay Event
+                        </label>
+                        <select
+                          value={relayOptEventKey}
+                          onChange={(e) => {
+                            setRelayOptEventKey(e.target.value);
+                            setRelayOptManualA(['', '', '', '']);
+                            setRelayOptManualB(['', '', '', '']);
+                          }}
+                          className="w-full px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        >
+                          {Object.keys(relayEventSpecs).map((rk) => (
+                            <option key={rk} value={rk}>
+                              {toTitleEventLabel(rk)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="md:col-span-4">
+                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                          Split Forecast Basis
+                        </label>
+                        <div className="flex bg-slate-200/70 p-0.5 rounded-lg text-xs font-bold">
+                          <button
+                            type="button"
+                            onClick={() => setRelayOptBasis('PB')}
+                            className={`flex-1 py-1.5 rounded-md transition cursor-pointer ${
+                              relayOptBasis === 'PB'
+                                ? 'bg-white text-slate-900 shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            Career PB
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRelayOptBasis('SB')}
+                            className={`flex-1 py-1.5 rounded-md transition cursor-pointer ${
+                              relayOptBasis === 'SB'
+                                ? 'bg-white text-slate-900 shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            Season Best (SB)
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="md:col-span-3">
+                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                          Flying Exchange Delta (Legs 2–4)
+                        </label>
+                        <select
+                          value={relayOptExchangeDelta}
+                          onChange={(e) => setRelayOptExchangeDelta(parseFloat(e.target.value))}
+                          className="w-full px-3 py-2 text-xs font-mono font-bold bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        >
+                          <option value={0}>0.00s (Raw Flat-Start Sum)</option>
+                          <option value={-0.3}>-0.30s (Conservative Exchange)</option>
+                          <option value={-0.45}>-0.45s (Standard College Exchange)</option>
+                          <option value={-0.6}>-0.60s (Aggressive Exchange)</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Reference Benchmarks Strip */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs">
+                        <div className="text-[10px] font-bold uppercase text-amber-800">
+                          School Relay Record
+                        </div>
+                        <div className="font-extrabold text-slate-900 mt-0.5 truncate">
+                          {schoolRelayRec ? (
+                            <>
+                              <span className="font-mono text-amber-900">
+                                {schoolRelayRec.time}
+                              </span>{' '}
+                              ({formatDisplayDateMDY(schoolRelayRec.date)})
+                            </>
+                          ) : (
+                            <span className="text-slate-500 font-normal">No relay record in DB</span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs">
+                        <div className="text-[10px] font-bold uppercase text-indigo-800">
+                          #10 All-Time Relay Cut
+                        </div>
+                        <div className="font-extrabold text-slate-900 mt-0.5 truncate">
+                          {tenthRelayRec ? (
+                            <span className="font-mono text-indigo-900">
+                              {tenthRelayRec.time}
+                            </span>
+                          ) : (
+                            <span className="text-slate-500 font-normal">
+                              {sortedRelayHist.length > 0
+                                ? `Open spot (${sortedRelayHist.length}/10 relays)`
+                                : 'No relay marks in DB'}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                        <div className="text-[10px] font-bold uppercase text-slate-600">
+                          Defined Relay Standards
+                        </div>
+                        {matchingRelayStds.length === 0 ? (
+                          <div className="text-slate-500 mt-0.5">None set for this relay</div>
+                        ) : (
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {matchingRelayStds.map((std) => (
+                              <span
+                                key={std.id}
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${getStandardBadgeStyle(
+                                  std.label
+                                )}`}
+                              >
+                                {std.label}: <span className="font-mono">{std.time}</span>
+                              </span>
+                            ))}
+                          </div>
                         )}
+                      </div>
+                    </div>
 
-                        {/* Mobile One-Handed Tap Cards */}
-                        <div className="grid grid-cols-1 gap-2.5 md:hidden">
-                          {(() => {
-                            let seenLetters = new Set();
-                            return enrichedSwimmers.map(({ ath, pb, sb }) => {
-                              const parts = String(ath.canonicalName || '').trim().split(/\s+/);
-                              const last = parts.length > 1 ? parts[parts.length - 1] : parts[0];
-                              const letter = (last?.[0] || '#').toUpperCase();
-                              const isFirstOfLetter = !seenLetters.has(letter);
-                              if (isFirstOfLetter) seenLetters.add(letter);
+                    {activeGenderRoster.length === 0 ? (
+                      <div className="text-center py-10 text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
+                        Add active {spec.gender} swimmers in{' '}
+                        <strong>Section 1 → Master Roster</strong> to generate optimal relay
+                        lineups.
+                      </div>
+                    ) : (
+                      <>
+                        {/* A-Relay & B-Relay Side-by-Side Cards */}
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                          {renderSquadCard(
+                            'Optimal A-Relay',
+                            'bg-indigo-600 text-white',
+                            effectiveA,
+                            totalSecA,
+                            relayOptManualA,
+                            setRelayOptManualA
+                          )}
+                          {renderSquadCard(
+                            'Optimal B-Relay',
+                            'bg-slate-800 text-white',
+                            effectiveB,
+                            totalSecB,
+                            relayOptManualB,
+                            setRelayOptManualB
+                          )}
+                        </div>
 
+                        {/* Swimmer Availability Toggles (Scratch / Rest Swimmers from Relay Pool) */}
+                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                              Active {spec.gender} Pool Availability (Click to Scratch / Rest from
+                              Auto-Optimizer)
+                            </span>
+                            {relayOptExcludedKeys.size > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setRelayOptExcludedKeys(new Set())}
+                                className="text-[11px] font-bold text-indigo-700 hover:underline cursor-pointer"
+                              >
+                                Restore All ({relayOptExcludedKeys.size} scratched)
+                              </button>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {activeGenderRoster.map((ath) => {
+                              const k = normalizeSwimmerKey(ath.canonicalName);
+                              const isExcluded = relayOptExcludedKeys.has(k);
                               return (
                                 <button
                                   key={ath.id}
-                                  id={isFirstOfLetter ? `roster-letter-${letter}` : undefined}
                                   type="button"
-                                  onClick={() =>
-                                    openSwimmerProfile(ath.canonicalName, inMeetTargetEventKey)
-                                  }
-                                  className="w-full text-left rounded-xl border border-slate-200 bg-white hover:border-indigo-300 active:bg-indigo-50/70 p-3.5 shadow-2xs flex items-center justify-between gap-3 min-h-[64px] transition cursor-pointer"
+                                  onClick={() => {
+                                    setRelayOptExcludedKeys((prev) => {
+                                      const next = new Set(prev);
+                                      if (next.has(k)) next.delete(k);
+                                      else next.add(k);
+                                      return next;
+                                    });
+                                  }}
+                                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                                    isExcluded
+                                      ? 'bg-slate-200/70 text-slate-400 border-slate-300 line-through'
+                                      : 'bg-white text-slate-800 border-slate-200 hover:border-indigo-400'
+                                  }`}
                                 >
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-2">
-                                      <span className="font-extrabold text-sm text-slate-900 truncate">
-                                        {ath.canonicalName}
-                                      </span>
-                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 shrink-0">
-                                        {ath.gender}
-                                      </span>
-                                    </div>
-                                    <div className="mt-1 flex flex-wrap items-center gap-3 text-xs font-mono">
-                                      <span className="text-cyan-800 font-extrabold">
-                                        PB: {pb ? pb.time : '—'}
-                                      </span>
-                                      <span className="text-slate-600 font-semibold">
-                                        SB: {sb ? sb.time : '—'}
-                                      </span>
-                                    </div>
-                                  </div>
-                                  <ChevronRight className="w-5 h-5 text-indigo-500 shrink-0" />
+                                  {ath.canonicalName}
                                 </button>
                               );
-                            });
-                          })()}
-                        </div>
-
-                        {/* Desktop Active Roster Lookup Table */}
-                        <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-xl">
-                          <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-900 text-white font-bold uppercase text-[10px]">
-                              <tr>
-                                <th className="py-3 px-4">Swimmer</th>
-                                <th className="py-3 px-4">Gender</th>
-                                <th className="py-3 px-4">
-                                  Career PB ({toTitleEventLabel(inMeetTargetEventKey)})
-                                </th>
-                                <th className="py-3 px-4">Season Best</th>
-                                <th className="py-3 px-4 text-right">Career Profile</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                              {enrichedSwimmers.map(({ ath, pb, sb }) => (
-                                <tr
-                                  key={ath.id}
-                                  onClick={() =>
-                                    openSwimmerProfile(ath.canonicalName, inMeetTargetEventKey)
-                                  }
-                                  className="hover:bg-indigo-50/50 cursor-pointer"
-                                >
-                                  <td className="py-3 px-4 font-bold text-slate-900">
-                                    {ath.canonicalName}
-                                  </td>
-                                  <td className="py-3 px-4 text-slate-600">{ath.gender}</td>
-                                  <td className="py-3 px-4 font-mono font-extrabold text-cyan-800">
-                                    {pb ? `${pb.time} (${formatDisplayDateMDY(pb.date)})` : '—'}
-                                  </td>
-                                  <td className="py-3 px-4 font-mono font-semibold text-slate-700">
-                                    {sb ? sb.time : '—'}
-                                  </td>
-                                  <td className="py-3 px-4 text-right">
-                                    <span className="inline-flex items-center px-3 py-1.5 rounded-lg text-[11px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">
-                                      Open Card
-                                    </span>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </div>
-              )}
-
-              {/* SUB-TAB 3: RELAY LINEUP OPTIMIZER */}
-              {inMeetSubTab === 'relayopt' && (
-                <div className="p-5 sm:p-6 space-y-5">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-4 items-end">
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                        Relay Event
-                      </label>
-                      <select
-                        value={relayOptEventKey}
-                        onChange={(e) => {
-                          setRelayOptEventKey(e.target.value);
-                          setRelayOptManualA(['', '', '', '']);
-                          setRelayOptManualB(['', '', '', '']);
-                        }}
-                        className="w-full px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-lg"
-                      >
-                        {CANONICAL_EVENTS.filter((e) => e.toLowerCase().includes('relay')).map(
-                          (ev) => (
-                            <option key={ev} value={ev.toLowerCase()}>
-                              {ev}
-                            </option>
-                          )
-                        )}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                        Time Basis
-                      </label>
-                      <div className="flex bg-slate-200/70 p-0.5 rounded-lg text-xs font-bold">
-                        {[
-                          { id: 'PB', label: 'Career Best (PB)' },
-                          { id: 'SB', label: 'Season Best (SB)' },
-                        ].map((opt) => (
-                          <button
-                            key={opt.id}
-                            onClick={() => setRelayOptBasis(opt.id)}
-                            className={`flex-1 py-1.5 rounded-md transition cursor-pointer ${
-                              relayOptBasis === opt.id
-                                ? 'bg-white text-slate-900 shadow-xs'
-                                : 'text-slate-600'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                        Flying-Start Exchange Delta (Legs 2–4)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.05"
-                        value={relayOptExchangeDelta}
-                        onChange={(e) => setRelayOptExchangeDelta(parseFloat(e.target.value) || 0)}
-                        className="w-full px-3 py-2 text-xs font-mono font-bold bg-white border border-slate-200 rounded-lg"
-                      />
-                    </div>
-                  </div>
-
-                  {(() => {
-                    const isMen = relayOptEventKey.startsWith('men');
-                    const gender = isMen ? 'Men' : 'Women';
-                    const isMedley = relayOptEventKey.includes('medley');
-                    const totalDist = parseInt(relayOptEventKey.match(/\b(\d+)\b/)?.[1] || '200', 10);
-                    const legDist = Math.round(totalDist / 4);
-                    const legSpecs = isMedley
-                      ? [
-                          { leg: 1, stroke: 'Backstroke', evKey: `${gender.toLowerCase()} ${legDist} backstroke`, flying: false },
-                          { leg: 2, stroke: 'Breaststroke', evKey: `${gender.toLowerCase()} ${legDist} breaststroke`, flying: true },
-                          { leg: 3, stroke: 'Butterfly', evKey: `${gender.toLowerCase()} ${legDist} butterfly`, flying: true },
-                          { leg: 4, stroke: 'Freestyle', evKey: `${gender.toLowerCase()} ${legDist} freestyle`, flying: true },
-                        ]
-                      : [1, 2, 3, 4].map((leg) => ({
-                          leg,
-                          stroke: 'Freestyle',
-                          evKey: `${gender.toLowerCase()} ${legDist} freestyle`,
-                          flying: leg > 1,
-                        }));
-
-                    const seasonStart = getCurrentSeasonStart();
-                    const activePool = masterRoster
-                      .filter(
-                        (a) =>
-                          a.isActive &&
-                          a.gender === gender &&
-                          !relayOptExcludedKeys.has(normalizeSwimmerKey(a.canonicalName))
-                      )
-                      .sort((a, b) => compareByLastName(a.canonicalName, b.canonicalName));
-
-                    const getBestSec = (swKey, evKey) => {
-                      const marks = historicalRecords.filter((r) => {
-                        if (r.isOfficial === false || r.eventKey !== evKey) return false;
-                        const m = resolveMasterAthlete(r.swimmerName);
-                        const k = normalizeSwimmerKey(m ? m.canonicalName : r.swimmerName);
-                        if (k !== swKey) return false;
-                        if (relayOptBasis === 'SB') {
-                          return Boolean(r.dateObj && r.dateObj >= seasonStart);
-                        }
-                        return true;
-                      });
-                      if (marks.length === 0) return null;
-                      return Math.min(...marks.map((m) => m.seconds));
-                    };
-
-                    // Greedy optimal A & B assignment without reusing swimmers
-                    const usedKeys = new Set();
-                    const autoA = legSpecs.map((spec) => {
-                      let bestCand = null;
-                      activePool.forEach((ath) => {
-                        const k = normalizeSwimmerKey(ath.canonicalName);
-                        if (usedKeys.has(k)) return;
-                        const raw = getBestSec(k, spec.evKey);
-                        if (raw === null) return;
-                        const adj = Math.max(0, raw + (spec.flying ? relayOptExchangeDelta : 0));
-                        if (!bestCand || adj < bestCand.adjSec) {
-                          bestCand = { ath, rawSec: raw, adjSec: adj };
-                        }
-                      });
-                      if (bestCand) usedKeys.add(normalizeSwimmerKey(bestCand.ath.canonicalName));
-                      return bestCand;
-                    });
-
-                    const autoB = legSpecs.map((spec) => {
-                      let bestCand = null;
-                      activePool.forEach((ath) => {
-                        const k = normalizeSwimmerKey(ath.canonicalName);
-                        if (usedKeys.has(k)) return;
-                        const raw = getBestSec(k, spec.evKey);
-                        if (raw === null) return;
-                        const adj = Math.max(0, raw + (spec.flying ? relayOptExchangeDelta : 0));
-                        if (!bestCand || adj < bestCand.adjSec) {
-                          bestCand = { ath, rawSec: raw, adjSec: adj };
-                        }
-                      });
-                      if (bestCand) usedKeys.add(normalizeSwimmerKey(bestCand.ath.canonicalName));
-                      return bestCand;
-                    });
-
-                    const calcTotal = (lineup, manualOverrides) => {
-                      let sum = 0;
-                      let complete = true;
-                      lineup.forEach((autoItem, idx) => {
-                        const overrideName = manualOverrides[idx];
-                        if (overrideName) {
-                          const raw = getBestSec(
-                            normalizeSwimmerKey(overrideName),
-                            legSpecs[idx].evKey
-                          );
-                          if (raw !== null) {
-                            sum += Math.max(
-                              0,
-                              raw + (legSpecs[idx].flying ? relayOptExchangeDelta : 0)
-                            );
-                          } else {
-                            complete = false;
-                          }
-                        } else if (autoItem) {
-                          sum += autoItem.adjSec;
-                        } else {
-                          complete = false;
-                        }
-                      });
-                      return complete && sum > 0 ? secondsToTime(sum) : 'Incomplete';
-                    };
-
-                    return (
-                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                        {[
-                          {
-                            title: 'Projected "A" Relay',
-                            lineup: autoA,
-                            manual: relayOptManualA,
-                            setManual: setRelayOptManualA,
-                          },
-                          {
-                            title: 'Projected "B" Relay',
-                            lineup: autoB,
-                            manual: relayOptManualB,
-                            setManual: setRelayOptManualB,
-                          },
-                        ].map((squad) => (
-                          <div
-                            key={squad.title}
-                            className="border border-slate-200 rounded-xl overflow-hidden bg-white"
-                          >
-                            <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
-                              <span className="text-xs font-extrabold uppercase tracking-wider">
-                                {squad.title}
-                              </span>
-                              <span className="font-mono text-sm font-black text-cyan-300">
-                                Projected: {calcTotal(squad.lineup, squad.manual)}
-                              </span>
-                            </div>
-                            <div className="divide-y divide-slate-100">
-                              {legSpecs.map((spec, idx) => {
-                                const autoEntry = squad.lineup[idx];
-                                const chosenName =
-                                  squad.manual[idx] || autoEntry?.ath?.canonicalName || '';
-                                const rawSec = chosenName
-                                  ? getBestSec(normalizeSwimmerKey(chosenName), spec.evKey)
-                                  : null;
-                                const adjSec =
-                                  rawSec !== null
-                                    ? Math.max(
-                                        0,
-                                        rawSec + (spec.flying ? relayOptExchangeDelta : 0)
-                                      )
-                                    : null;
-
-                                return (
-                                  <div
-                                    key={spec.leg}
-                                    className="p-3 flex items-center justify-between gap-3 text-xs"
-                                  >
-                                    <div className="min-w-0 flex-1">
-                                      <div className="text-[10px] font-bold uppercase text-slate-400">
-                                        Leg {spec.leg} • {legDist} {spec.stroke}
-                                      </div>
-                                      <select
-                                        value={chosenName}
-                                        onChange={(e) => {
-                                          const next = [...squad.manual];
-                                          next[idx] = e.target.value;
-                                          squad.setManual(next);
-                                        }}
-                                        className="mt-1 w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-900"
-                                      >
-                                        <option value="">-- Select Swimmer --</option>
-                                        {activePool.map((ath) => {
-                                          const s = getBestSec(
-                                            normalizeSwimmerKey(ath.canonicalName),
-                                            spec.evKey
-                                          );
-                                          return (
-                                            <option key={ath.id} value={ath.canonicalName}>
-                                              {ath.canonicalName}
-                                              {s !== null ? ` (${secondsToTime(s)})` : ''}
-                                            </option>
-                                          );
-                                        })}
-                                      </select>
-                                    </div>
-                                    <div className="text-right font-mono shrink-0">
-                                      <div className="font-bold text-cyan-800">
-                                        {adjSec !== null ? secondsToTime(adjSec) : '—'}
-                                      </div>
-                                      {rawSec !== null && spec.flying && (
-                                        <div className="text-[10px] text-slate-400">
-                                          Flat {secondsToTime(rawSec)}
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
+                            })}
                           </div>
-                        ))}
-                      </div>
-                    );
-                  })()}
-                </div>
-              )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
 
-              {/* SUB-TAB 4: SWIMCLOUD OPPONENT SCOUT */}
+              {/* SUB-TAB 2C: SWIMCLOUD OPPONENT SCOUT */}
               {inMeetSubTab === 'scout' && (() => {
                 const activeScout =
                   opponentScouts.find((s) => s.id === selectedScoutId) || opponentScouts[0] || null;
@@ -13547,505 +13197,177 @@ export default function App() {
                 );
               })()}
 
-              {/* SUB-TAB 5: DUAL-MEET SCORE SIMULATOR */}
-              {inMeetSubTab === 'scoresim' && (
-                <div className="p-5 sm:p-6 space-y-5">
-                  {!parsedData ? (
-                    <div className="text-center py-10 text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
-                      Load a meet file (or project a dual meet from Opponent Scout) to run virtual
-                      scoring simulations.
-                    </div>
-                  ) : (
-                    (() => {
-                      const indPtsTable =
-                        simScoringFormat === 'DUAL_6' ? [6, 4, 3, 2, 1] : [9, 4, 3, 2, 1];
-                      const relPtsTable =
-                        simScoringFormat === 'DUAL_6' ? [8, 4, 2] : [11, 4, 2];
-
-                      const teamTotals = new Map();
-                      parsedData.teams.forEach((t) => {
-                        teamTotals.set(t.code, {
-                          code: t.code,
-                          name: t.name,
-                          women: 0,
-                          men: 0,
-                          total: 0,
-                        });
-                      });
-
-                      const eventGroupsMap = new Map();
-                      parsedData.individualResults.forEach((r) => {
-                        if (simGenderView !== 'ALL' && r.genderLabel !== simGenderView) return;
-                        if (simScratchedIds.has(r.id)) return;
-                        const k = `${r.eventNumber}|${r.eventLabel}`;
-                        if (!eventGroupsMap.has(k)) {
-                          eventGroupsMap.set(k, {
-                            key: k,
-                            num: Number(r.eventNumber) || 999,
-                            label: r.eventLabel,
-                            gender: r.genderLabel,
-                            isRelay: false,
-                            entries: [],
-                          });
-                        }
-                        const useSeed =
-                          simTimeBasis === 'SEED' ||
-                          (simTimeBasis === 'AUTO' && !isFinite(r.timeSeconds));
-                        const livePlace = liveMeetPlaceOverrides[r.id] || '';
-                        const sec = useSeed ? r.seedSeconds : r.timeSeconds;
-                        const dispTime = livePlace
-                          ? livePlace === 'DQ'
-                            ? 'DQ (Live)'
-                            : `#${livePlace} (Live)`
-                          : useSeed
-                          ? r.seedTime || 'NT'
-                          : r.finalsTime || 'NT';
-                        eventGroupsMap.get(k).entries.push({
-                          id: r.id,
-                          name: formatSwimmerDisplay(r.swimmerName, r.preferredFirst),
-                          teamCode: r.teamCode,
-                          teamName: r.teamName,
-                          livePlace,
-                          sec: isFinite(sec) ? sec : Infinity,
-                          dispTime,
-                        });
-                      });
-
-                      parsedData.relayResults.forEach((r) => {
-                        if (simGenderView !== 'ALL' && r.genderLabel !== simGenderView) return;
-                        if (simScratchedIds.has(r.id)) return;
-                        const k = `${r.eventNumber}|${r.eventLabel}`;
-                        if (!eventGroupsMap.has(k)) {
-                          eventGroupsMap.set(k, {
-                            key: k,
-                            num: Number(r.eventNumber) || 999,
-                            label: r.eventLabel,
-                            gender: r.genderLabel,
-                            isRelay: true,
-                            entries: [],
-                          });
-                        }
-                        const useSeed =
-                          simTimeBasis === 'SEED' ||
-                          (simTimeBasis === 'AUTO' && !isFinite(r.timeSeconds));
-                        const livePlace = liveMeetPlaceOverrides[r.id] || '';
-                        const sec = useSeed ? r.seedSeconds : r.timeSeconds;
-                        const dispTime = livePlace
-                          ? livePlace === 'DQ'
-                            ? 'DQ (Live)'
-                            : `#${livePlace} (Live)`
-                          : useSeed
-                          ? r.seedTime || 'NT'
-                          : r.finalsTime || 'NT';
-                        eventGroupsMap.get(k).entries.push({
-                          id: r.id,
-                          name: r.relayTitle,
-                          teamCode: r.teamCode,
-                          teamName: r.teamName,
-                          livePlace,
-                          sec: isFinite(sec) ? sec : Infinity,
-                          dispTime,
-                        });
-                      });
-
-                      const orderedSimEvents = Array.from(eventGroupsMap.values()).sort(
-                        (a, b) => a.num - b.num
-                      );
-
-                      orderedSimEvents.forEach((ev) => {
-                        ev.entries.sort((a, b) => {
-                          if (a.livePlace === 'DQ' && b.livePlace !== 'DQ') return 1;
-                          if (b.livePlace === 'DQ' && a.livePlace !== 'DQ') return -1;
-                          const aLiveNum = /^\d+$/.test(a.livePlace)
-                            ? parseInt(a.livePlace, 10)
-                            : null;
-                          const bLiveNum = /^\d+$/.test(b.livePlace)
-                            ? parseInt(b.livePlace, 10)
-                            : null;
-                          if (aLiveNum !== null && bLiveNum !== null) return aLiveNum - bLiveNum;
-                          if (aLiveNum !== null) return -1;
-                          if (bLiveNum !== null) return 1;
-                          return a.sec - b.sec;
-                        });
-                        const teamScorerCount = new Map();
-                        const maxPerTeam = ev.isRelay ? 2 : 3;
-                        const ptsScale = ev.isRelay ? relPtsTable : indPtsTable;
-                        let scoreSlot = 0;
-
-                        ev.entries.forEach((ent) => {
-                          if (ent.livePlace === 'DQ') {
-                            ent.simPts = 0;
-                            return;
-                          }
-                          if (!/^\d+$/.test(ent.livePlace) && !isFinite(ent.sec)) {
-                            ent.simPts = 0;
-                            return;
-                          }
-                          const cnt = teamScorerCount.get(ent.teamCode) || 0;
-                          if (cnt < maxPerTeam && scoreSlot < ptsScale.length) {
-                            const pts = ptsScale[scoreSlot];
-                            ent.simPts = pts;
-                            teamScorerCount.set(ent.teamCode, cnt + 1);
-                            scoreSlot += 1;
-                            const tObj = teamTotals.get(ent.teamCode);
-                            if (tObj) {
-                              if (ev.gender === 'Women') tObj.women += pts;
-                              else if (ev.gender === 'Men') tObj.men += pts;
-                              tObj.total += pts;
-                            }
-                          } else {
-                            ent.simPts = 0;
-                          }
-                        });
-                      });
-
-                      return (
-                        <div className="space-y-4">
-                          {/* Simulator Controls */}
-                          <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <select
-                                value={simTimeBasis}
-                                onChange={(e) => setSimTimeBasis(e.target.value)}
-                                className="px-2.5 py-1.5 font-bold bg-white border border-slate-200 rounded-lg"
-                              >
-                                <option value="AUTO">Time Basis: Auto (Live/Finals → Seed)</option>
-                                <option value="SEED">Time Basis: Seed Times Only</option>
-                                <option value="FINALS">Time Basis: Finals Times Only</option>
-                              </select>
-
-                              <select
-                                value={simScoringFormat}
-                                onChange={(e) => setSimScoringFormat(e.target.value)}
-                                className="px-2.5 py-1.5 font-bold bg-white border border-slate-200 rounded-lg"
-                              >
-                                <option value="DUAL_9">Scoring: 9-4-3-2-1 / 11-4-2</option>
-                                <option value="DUAL_6">Scoring: 6-4-3-2-1 / 8-4-2</option>
-                              </select>
-
-                              <div className="flex bg-slate-200/70 p-0.5 rounded-lg font-bold">
-                                {['ALL', 'Women', 'Men'].map((g) => (
-                                  <button
-                                    key={g}
-                                    type="button"
-                                    onClick={() => setSimGenderView(g)}
-                                    className={`px-2.5 py-1 rounded-md cursor-pointer ${
-                                      simGenderView === g
-                                        ? 'bg-white text-slate-900 shadow-xs'
-                                        : 'text-slate-600'
-                                    }`}
-                                  >
-                                    {g}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-
-                            {simScratchedIds.size > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => setSimScratchedIds(new Set())}
-                                className="px-3 py-1.5 rounded-lg font-bold bg-amber-100 text-amber-900 cursor-pointer"
-                              >
-                                Restore {simScratchedIds.size} Scratched
-                              </button>
-                            )}
-                          </div>
-
-                          {/* Simulated Score Summary (Women & Men Highlighted, Combined Secondary) */}
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            {simGenderView !== 'Men' && (
-                              <div className="p-3.5 rounded-xl border border-orange-200 bg-orange-50/40 space-y-2">
-                                <div className="text-[11px] font-extrabold uppercase tracking-wider text-orange-800">
-                                  Women&apos;s Projected Score
-                                </div>
-                                <div className="space-y-1.5">
-                                  {Array.from(teamTotals.values())
-                                    .sort((a, b) => b.women - a.women)
-                                    .map((t) => (
-                                      <div
-                                        key={`sim-w-${t.code}`}
-                                        style={{
-                                          borderLeft: `4px solid ${getTeamHexColor(t.code, t.name)}`,
-                                        }}
-                                        className="px-3 py-2 rounded-lg bg-white border border-slate-200 flex items-center justify-between"
-                                      >
-                                        <span className="font-bold text-xs text-slate-900">
-                                          {t.name}
-                                        </span>
-                                        <span className="text-lg font-black font-mono text-slate-900">
-                                          {t.women}
-                                        </span>
-                                      </div>
-                                    ))}
-                                </div>
-                              </div>
-                            )}
-
-                            {simGenderView !== 'Women' && (
-                              <div className="p-3.5 rounded-xl border border-sky-200 bg-sky-50/40 space-y-2">
-                                <div className="text-[11px] font-extrabold uppercase tracking-wider text-sky-800">
-                                  Men&apos;s Projected Score
-                                </div>
-                                <div className="space-y-1.5">
-                                  {Array.from(teamTotals.values())
-                                    .sort((a, b) => b.men - a.men)
-                                    .map((t) => (
-                                      <div
-                                        key={`sim-m-${t.code}`}
-                                        style={{
-                                          borderLeft: `4px solid ${getTeamHexColor(t.code, t.name)}`,
-                                        }}
-                                        className="px-3 py-2 rounded-lg bg-white border border-slate-200 flex items-center justify-between"
-                                      >
-                                        <span className="font-bold text-xs text-slate-900">
-                                          {t.name}
-                                        </span>
-                                        <span className="text-lg font-black font-mono text-slate-900">
-                                          {t.men}
-                                        </span>
-                                      </div>
-                                    ))}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-
-                          {simGenderView === 'ALL' && (
-                            <div className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                              <span className="font-bold uppercase tracking-wider text-[10px]">
-                                Combined Meet Total (Secondary)
-                              </span>
-                              <div className="flex flex-wrap items-center gap-3 font-mono">
-                                {Array.from(teamTotals.values())
-                                  .sort((a, b) => b.total - a.total)
-                                  .map((t) => (
-                                    <span key={`sim-comb-${t.code}`}>
-                                      <span className="font-sans font-semibold text-slate-700">
-                                        {t.name}:
-                                      </span>{' '}
-                                      <strong className="text-slate-800">{t.total}</strong>
-                                    </span>
-                                  ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Per-Event Breakdown */}
-                          <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1">
-                            {orderedSimEvents.map((ev) => (
-                              <div
-                                key={ev.key}
-                                className="border border-slate-200 rounded-xl overflow-hidden bg-white"
-                              >
-                                <div className="px-3.5 py-2 bg-slate-100 text-xs font-extrabold text-slate-800 flex justify-between">
-                                  <span>
-                                    Event #{ev.num} — {ev.label}
-                                  </span>
-                                  <span className="text-slate-500">
-                                    {ev.entries.length} entries
-                                  </span>
-                                </div>
-                                <div className="divide-y divide-slate-100 text-xs">
-                                  {ev.entries.map((ent, idx) => (
-                                    <div
-                                      key={ent.id}
-                                      className="px-3.5 py-2 flex items-center justify-between gap-2"
-                                    >
-                                      <div className="flex items-center gap-2 min-w-0">
-                                        <span className="w-5 font-mono text-slate-400">
-                                          {idx + 1}.
-                                        </span>
-                                        <span className="font-bold text-slate-900 truncate">
-                                          {ent.name}
-                                        </span>
-                                        <span className="text-slate-500 truncate">
-                                          ({ent.teamName})
-                                        </span>
-                                      </div>
-                                      <div className="flex items-center gap-3 shrink-0 font-mono">
-                                        <span className="font-bold text-slate-800">
-                                          {ent.dispTime}
-                                        </span>
-                                        <span className="w-12 text-right font-extrabold text-emerald-700">
-                                          {ent.simPts > 0 ? `+${ent.simPts}` : '—'}
-                                        </span>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            setSimScratchedIds((prev) => {
-                                              const next = new Set(prev);
-                                              next.add(ent.id);
-                                              return next;
-                                            })
-                                          }
-                                          className="text-[10px] font-sans font-bold text-slate-400 hover:text-red-600 cursor-pointer"
-                                        >
-                                          Scratch
-                                        </button>
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })()
-                  )}
-                </div>
-              )}
-
-              {/* SUB-TAB 6: QUALIFYING STANDARDS & POOL RECORDS */}
+              {/* SUB-TAB 3: QUALIFYING STANDARDS & POOL RECORDS */}
               {inMeetSubTab === 'standards' && (
                 <div className="p-5 sm:p-6 space-y-5">
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                        Category
-                      </label>
-                      <select
-                        value={newStdType}
-                        onChange={(e) => setNewStdType(e.target.value)}
-                        className="w-full px-2.5 py-2 text-xs font-bold bg-white border border-slate-200 rounded-lg"
-                      >
-                        <option value="STANDARD">Qualifying Cut</option>
-                        <option value="POOL_RECORD">Pool Record</option>
-                      </select>
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                          Category
+                        </label>
+                        <select
+                          value={newStdType}
+                          onChange={(e) => setNewStdType(e.target.value)}
+                          className="w-full px-2.5 py-2 text-xs font-bold bg-white border border-slate-200 rounded-lg"
+                        >
+                          <option value="STANDARD">Qualifying Cut</option>
+                          <option value="POOL_RECORD">Pool Record</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                          Badge Label
+                        </label>
+                        <input
+                          type="text"
+                          value={newStdLabel}
+                          onChange={(e) => setNewStdLabel(e.target.value)}
+                          placeholder="e.g., Pool Record"
+                          className="w-full px-2.5 py-2 text-xs font-bold bg-white border border-slate-200 rounded-lg"
+                        />
+                      </div>
+                      <div className="lg:col-span-2">
+                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                          Event
+                        </label>
+                        <select
+                          value={newStdEventKey}
+                          onChange={(e) => setNewStdEventKey(e.target.value)}
+                          className="w-full px-2.5 py-2 text-xs font-bold bg-white border border-slate-200 rounded-lg"
+                        >
+                          {CANONICAL_EVENTS.map((ev) => (
+                            <option key={ev} value={ev.toLowerCase()}>
+                              {ev}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                          Record Holder
+                        </label>
+                        <input
+                          type="text"
+                          value={newStdHolder}
+                          onChange={(e) => setNewStdHolder(e.target.value)}
+                          placeholder="Optional (e.g., Jane Doe)"
+                          className="w-full px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                          Date
+                        </label>
+                        <input
+                          type="date"
+                          value={newStdDate}
+                          onChange={(e) => setNewStdDate(e.target.value)}
+                          className="w-full px-2.5 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                        Badge Label
-                      </label>
-                      <input
-                        type="text"
-                        value={newStdLabel}
-                        onChange={(e) => setNewStdLabel(e.target.value)}
-                        placeholder="e.g., NCAA B or Pool Record"
-                        className="w-full px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-lg"
-                      />
-                    </div>
-                    <div className="md:col-span-2">
-                      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                        Event
-                      </label>
-                      <select
-                        value={newStdEventKey}
-                        onChange={(e) => setNewStdEventKey(e.target.value)}
-                        className="w-full px-2.5 py-2 text-xs font-bold bg-white border border-slate-200 rounded-lg"
-                      >
-                        {CANONICAL_EVENTS.map((ev) => (
-                          <option key={ev} value={ev.toLowerCase()}>
-                            {ev}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                        Cut / Record Time
-                      </label>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
                       <input
                         type="text"
                         value={newStdTime}
                         onChange={(e) => setNewStdTime(e.target.value)}
-                        placeholder="e.g., 23.15"
-                        className="w-full px-2.5 py-2 text-xs font-mono font-bold bg-white border border-slate-200 rounded-lg"
+                        placeholder="Time (e.g., 23.15)"
+                        className="w-40 px-2.5 py-2 text-xs font-mono font-bold bg-white border border-slate-200 rounded-lg"
                       />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cleanLbl = newStdLabel.trim();
+                          const secVal = timeToSeconds(newStdTime);
+                          if (!cleanLbl || secVal === null) return;
+                          const created = {
+                            id: `std-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                            type: newStdType,
+                            label: cleanLbl,
+                            eventKey: newStdEventKey,
+                            eventLabel: toTitleEventLabel(newStdEventKey),
+                            time: newStdTime.trim(),
+                            seconds: secVal,
+                            holder: newStdHolder.trim(),
+                            date: normalizeDateIso(newStdDate),
+                          };
+                          updateQualStandardsList([...qualStandards, created], created);
+                          setNewStdTime('');
+                          setNewStdHolder('');
+                          setNewStdDate('');
+                        }}
+                        className="px-4 py-2 rounded-lg text-xs font-extrabold bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer shrink-0"
+                      >
+                        Add Standard / Record
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const sec = timeToSeconds(newStdTime);
-                        if (!newStdLabel.trim() || sec === null || sec <= 0) {
-                          setBenchmarkStatusMsg('Enter a valid Badge Label and Time.');
-                          return;
-                        }
-                        const created = {
-                          id: `std-${Date.now()}`,
-                          type: newStdType,
-                          label: newStdLabel.trim(),
-                          eventKey: newStdEventKey,
-                          eventLabel: toTitleEventLabel(newStdEventKey),
-                          time: newStdTime.trim(),
-                          seconds: sec,
-                          holder: newStdHolder.trim(),
-                          date: normalizeDateIso(newStdDate),
-                        };
-                        updateQualStandardsList([...qualStandards, created], created);
-                        setNewStdTime('');
-                        setNewStdHolder('');
-                        setNewStdDate('');
-                      }}
-                      className="px-4 py-2 rounded-lg text-xs font-extrabold bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer"
-                    >
-                      + Add Mark
-                    </button>
-
-                    {newStdType === 'POOL_RECORD' && (
-                      <>
-                        <div className="md:col-span-3">
-                          <input
-                            type="text"
-                            value={newStdHolder}
-                            onChange={(e) => setNewStdHolder(e.target.value)}
-                            placeholder="Record Holder Name (optional)"
-                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
-                          />
-                        </div>
-                        <div className="md:col-span-3">
-                          <input
-                            type="date"
-                            value={newStdDate}
-                            onChange={(e) => setNewStdDate(e.target.value)}
-                            className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg"
-                          />
-                        </div>
-                      </>
-                    )}
                   </div>
 
                   {qualStandards.length === 0 ? (
                     <div className="text-center py-8 text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
-                      No qualifying standards or pool records configured yet. Add cuts above to
-                      highlight swims automatically in meet results and broadcast graphics.
+                      Add qualifying standards (such as `NCAA B` or `Conference Cut`) or pool records
+                      above to highlight matching swims on the Heat Sheet and in Section 4 results.
                     </div>
                   ) : (
                     <div className="overflow-x-auto border border-slate-200 rounded-xl">
                       <table className="w-full text-left text-xs">
                         <thead className="bg-slate-100 text-slate-600 font-bold uppercase text-[10px]">
                           <tr>
+                            <th className="py-2.5 px-4">Type</th>
                             <th className="py-2.5 px-4">Badge</th>
                             <th className="py-2.5 px-4">Event</th>
                             <th className="py-2.5 px-4">Time</th>
-                            <th className="py-2.5 px-4">Holder / Notes</th>
-                            <th className="py-2.5 px-4 text-center">Actions</th>
+                            <th className="py-2.5 px-4">Record Holder</th>
+                            <th className="py-2.5 px-4">Date</th>
+                            <th className="py-2.5 px-4 text-center w-32">Actions</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {qualStandards.map((std) => {
-                            const isEditing = editingStdId === std.id;
-                            if (isEditing) {
+                            const isEditingStd = editingStdId === std.id;
+                            if (isEditingStd) {
                               return (
                                 <tr key={std.id} className="bg-indigo-50/70">
-                                  <td className="py-2 px-4">
+                                  <td className="py-2.5 px-4">
+                                    <select
+                                      value={editStdDraft.type}
+                                      onChange={(e) =>
+                                        setEditStdDraft((prev) => ({
+                                          ...prev,
+                                          type: e.target.value,
+                                        }))
+                                      }
+                                      className="px-2 py-1 text-xs font-bold bg-white border border-indigo-300 rounded-lg"
+                                    >
+                                      <option value="STANDARD">Qualifying Cut</option>
+                                      <option value="POOL_RECORD">Pool Record</option>
+                                    </select>
+                                  </td>
+                                  <td className="py-2.5 px-4">
                                     <input
                                       type="text"
                                       value={editStdDraft.label}
                                       onChange={(e) =>
-                                        setEditStdDraft((p) => ({ ...p, label: e.target.value }))
+                                        setEditStdDraft((prev) => ({
+                                          ...prev,
+                                          label: e.target.value,
+                                        }))
                                       }
-                                      className="w-full px-2 py-1 text-xs font-bold bg-white border border-indigo-300 rounded"
+                                      className="w-28 px-2 py-1 text-xs font-bold bg-white border border-indigo-300 rounded-lg"
                                     />
                                   </td>
-                                  <td className="py-2 px-4">
+                                  <td className="py-2.5 px-4">
                                     <select
                                       value={editStdDraft.eventKey}
                                       onChange={(e) =>
-                                        setEditStdDraft((p) => ({ ...p, eventKey: e.target.value }))
+                                        setEditStdDraft((prev) => ({
+                                          ...prev,
+                                          eventKey: e.target.value,
+                                        }))
                                       }
-                                      className="w-full px-2 py-1 text-xs bg-white border border-indigo-300 rounded"
+                                      className="px-2 py-1 text-xs font-bold bg-white border border-indigo-300 rounded-lg"
                                     >
                                       {CANONICAL_EVENTS.map((ev) => (
                                         <option key={ev} value={ev.toLowerCase()}>
@@ -14054,40 +13376,59 @@ export default function App() {
                                       ))}
                                     </select>
                                   </td>
-                                  <td className="py-2 px-4">
+                                  <td className="py-2.5 px-4">
                                     <input
                                       type="text"
                                       value={editStdDraft.time}
                                       onChange={(e) =>
-                                        setEditStdDraft((p) => ({ ...p, time: e.target.value }))
+                                        setEditStdDraft((prev) => ({
+                                          ...prev,
+                                          time: e.target.value,
+                                        }))
                                       }
-                                      className="w-24 px-2 py-1 text-xs font-mono font-bold bg-white border border-indigo-300 rounded"
+                                      className="w-24 px-2 py-1 text-xs font-mono font-bold bg-white border border-indigo-300 rounded-lg"
                                     />
                                   </td>
-                                  <td className="py-2 px-4">
+                                  <td className="py-2.5 px-4">
                                     <input
                                       type="text"
                                       value={editStdDraft.holder}
                                       onChange={(e) =>
-                                        setEditStdDraft((p) => ({ ...p, holder: e.target.value }))
+                                        setEditStdDraft((prev) => ({
+                                          ...prev,
+                                          holder: e.target.value,
+                                        }))
                                       }
                                       placeholder="Holder..."
-                                      className="w-full px-2 py-1 text-xs bg-white border border-indigo-300 rounded"
+                                      className="w-32 px-2 py-1 text-xs bg-white border border-indigo-300 rounded-lg"
                                     />
                                   </td>
-                                  <td className="py-2 px-4 text-center">
-                                    <div className="inline-flex gap-1">
+                                  <td className="py-2.5 px-4">
+                                    <input
+                                      type="date"
+                                      value={editStdDraft.date}
+                                      onChange={(e) =>
+                                        setEditStdDraft((prev) => ({
+                                          ...prev,
+                                          date: e.target.value,
+                                        }))
+                                      }
+                                      className="px-2 py-1 text-xs font-mono bg-white border border-indigo-300 rounded-lg"
+                                    />
+                                  </td>
+                                  <td className="py-2.5 px-4 text-center">
+                                    <div className="inline-flex items-center gap-1">
                                       <button
                                         type="button"
                                         onClick={() => handleSaveQualStandardEdit(std.id)}
-                                        className="px-2 py-1 rounded text-[11px] font-bold bg-emerald-600 text-white cursor-pointer"
+                                        className="px-2 py-1 rounded text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
                                       >
                                         Save
                                       </button>
                                       <button
                                         type="button"
                                         onClick={() => setEditingStdId(null)}
-                                        className="px-2 py-1 rounded text-[11px] bg-white border border-slate-200 cursor-pointer"
+                                        className="px-2 py-1 rounded text-[11px] font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
                                       >
                                         Cancel
                                       </button>
@@ -14096,11 +13437,15 @@ export default function App() {
                                 </tr>
                               );
                             }
+
                             return (
                               <tr key={std.id} className="hover:bg-slate-50">
+                                <td className="py-2.5 px-4 text-slate-600 font-semibold">
+                                  {std.type === 'POOL_RECORD' ? 'Pool Record' : 'Qualifying Cut'}
+                                </td>
                                 <td className="py-2.5 px-4">
                                   <span
-                                    className={`px-2 py-0.5 rounded text-[11px] font-bold ${getStandardBadgeStyle(
+                                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${getStandardBadgeStyle(
                                       std.label
                                     )}`}
                                   >
@@ -14108,14 +13453,16 @@ export default function App() {
                                   </span>
                                 </td>
                                 <td className="py-2.5 px-4 font-bold text-slate-900">
-                                  {std.eventLabel}
+                                  {std.eventLabel || toTitleEventLabel(std.eventKey)}
                                 </td>
-                                <td className="py-2.5 px-4 font-mono font-bold text-indigo-800">
+                                <td className="py-2.5 px-4 font-mono font-extrabold text-indigo-900">
                                   {std.time}
                                 </td>
-                                <td className="py-2.5 px-4 text-slate-600">
+                                <td className="py-2.5 px-4 text-slate-700">
                                   {std.holder || '—'}
-                                  {std.date ? ` (${formatDisplayDateMDY(std.date)})` : ''}
+                                </td>
+                                <td className="py-2.5 px-4 font-mono text-slate-500">
+                                  {std.date ? formatDisplayDateMDY(std.date) : '—'}
                                 </td>
                                 <td className="py-2.5 px-4 text-center">
                                   <div className="inline-flex items-center gap-1.5">
@@ -16120,16 +15467,6 @@ export default function App() {
                                     </span>
                                   )}
                                 </td>
-                                <td className="py-2 px-3 font-mono font-bold text-cyan-800 whitespace-nowrap">
-                                  {row.time}
-                                  {row.place &&
-                                    row.place !== 'R' &&
-                                    row.place !== 'S' && (
-                                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-[10px] text-slate-600 font-sans">
-                                        #{row.place}
-                                      </span>
-                                    )}
-                                </td>
                                 <td className="py-2 px-3">
                                   <input
                                     type="date"
@@ -16148,10 +15485,6 @@ export default function App() {
                                   {row.swimType === 'RELAY_LEADOFF' ? (
                                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-100 text-cyan-800">
                                       Relay Lead-Off (R)
-                                    </span>
-                                  ) : row.swimType === 'RELAY_TEAM' ? (
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">
-                                      Relay Result • {row.splitContext}
                                     </span>
                                   ) : row.swimType === 'INTERMEDIATE_SPLIT' ? (
                                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900">
@@ -16241,48 +15574,26 @@ export default function App() {
 
                   {/* Copyable SID Post-Meet Recap */}
                   <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 flex flex-col">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                       <h3 className="text-base font-extrabold text-slate-900">
                         SID Post-Meet Recap Notes
                       </h3>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <div className="flex bg-slate-100 p-0.5 rounded-lg text-xs font-bold">
-                          {[
-                            { id: 'ALL', label: 'Combined' },
-                            { id: 'Women', label: 'Women' },
-                            { id: 'Men', label: 'Men' },
-                          ].map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => setRecapGenderFilter(opt.id)}
-                              className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
-                                recapGenderFilter === opt.id
-                                  ? 'bg-white text-slate-900 shadow-xs'
-                                  : 'text-slate-600 hover:text-slate-900'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                        </div>
-                        <button
-                          onClick={handleCopyRecap}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer"
-                        >
-                          {copiedRecap ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-emerald-400" />
-                              Copied!
-                            </>
-                          ) : (
-                            <>
-                              <ClipboardCopy className="w-3.5 h-3.5 text-cyan-400" />
-                              Copy Recap
-                            </>
-                          )}
-                        </button>
-                      </div>
+                      <button
+                        onClick={handleCopyRecap}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer"
+                      >
+                        {copiedRecap ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            Copied!
+                          </>
+                        ) : (
+                          <>
+                            <ClipboardCopy className="w-3.5 h-3.5 text-cyan-400" />
+                            Copy Recap
+                          </>
+                        )}
+                      </button>
                     </div>
 
                     {/* Optional Away & Home Logos + Standalone Web Recap (.HTML) Export */}
@@ -16427,17 +15738,17 @@ export default function App() {
       {activeSwimmerProfile && (
         <div
           onClick={() => setProfileSwimmerName(null)}
-          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl h-[92vh] sm:h-auto sm:max-h-[90vh] flex flex-col overflow-hidden"
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
           >
             {/* Modal Header */}
-            <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-cyan-950 text-white px-4 sm:px-6 py-4 flex items-start justify-between gap-3 shrink-0">
-              <div className="min-w-0">
+            <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-cyan-950 text-white px-5 sm:px-6 py-4 flex items-start justify-between gap-4 shrink-0">
+              <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-lg sm:text-2xl font-extrabold tracking-tight truncate">
+                  <h2 className="text-lg sm:text-2xl font-extrabold tracking-tight">
                     {activeSwimmerProfile.canonicalName}
                   </h2>
                   <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/10 text-cyan-200 border border-white/15">
@@ -16456,7 +15767,7 @@ export default function App() {
                   )}
                 </div>
                 {activeSwimmerProfile.aliases.length > 0 && (
-                  <p className="text-xs text-slate-400 mt-1 truncate">
+                  <p className="text-xs text-slate-400 mt-1">
                     Aliases: {activeSwimmerProfile.aliases.join(', ')}
                   </p>
                 )}
@@ -16465,47 +15776,23 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setProfileSwimmerName(null)}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 active:bg-white/30 text-slate-200 transition cursor-pointer shrink-0"
+                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 transition cursor-pointer"
                 aria-label="Close swimmer career profile"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* One-Handed Quick-Jump Section Bar */}
-            <div className="bg-slate-950 text-slate-300 px-4 sm:px-6 py-2 flex items-center gap-2 overflow-x-auto border-b border-slate-800 shrink-0 text-xs font-bold">
-              <span className="text-[10px] uppercase tracking-wider text-slate-500 shrink-0">
-                Jump:
-              </span>
-              {[
-                { id: 'profile-sec-bests', label: 'PBs & Ranks' },
-                { id: 'profile-sec-graph', label: 'Progression Graph' },
-                { id: 'profile-sec-log', label: `Swim Log (${activeSwimmerProfile.chronologicalLog.length})` },
-              ].map((sec) => (
-                <button
-                  key={sec.id}
-                  type="button"
-                  onClick={() => {
-                    const el = document.getElementById(sec.id);
-                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  }}
-                  className="min-h-[36px] px-3 rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-cyan-700 text-slate-100 transition cursor-pointer shrink-0"
-                >
-                  {sec.label}
-                </button>
-              ))}
-            </div>
-
             {/* Modal Scrollable Content */}
-            <div className="p-4 sm:p-6 overflow-y-auto space-y-6 flex-1">
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-6">
               {/* Season Filter Toolbar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs">
-                <label className="inline-flex items-center gap-2.5 min-h-[36px] font-bold text-slate-800 cursor-pointer select-none">
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs">
+                <label className="inline-flex items-center gap-2 font-bold text-slate-800 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={profileCurrentSeasonOnly}
                     onChange={(e) => setProfileCurrentSeasonOnly(e.target.checked)}
-                    className="w-4 h-4 rounded text-cyan-600 focus:ring-cyan-500"
+                    className="rounded text-cyan-600 focus:ring-cyan-500"
                   />
                   <span>Current Season Only (Progression Graph, Wins &amp; Swim Log)</span>
                 </label>
@@ -16572,7 +15859,7 @@ export default function App() {
               </div>
 
               {/* Event Personal Bests, Season Bests & Top-10 Ranks */}
-              <div id="profile-sec-bests" className="space-y-2.5 scroll-mt-4">
+              <div className="space-y-2.5">
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                   <Trophy className="w-4 h-4 text-amber-500" />
                   Career Personal Bests, Season Bests &amp; All-Time Rankings
@@ -16583,151 +15870,87 @@ export default function App() {
                     No official historical marks found in the committed database for this swimmer yet.
                   </div>
                 ) : (
-                  <>
-                    {/* Mobile Tap-Friendly Event PB Cards */}
-                    <div className="grid grid-cols-1 gap-2 sm:hidden">
-                      {activeSwimmerProfile.eventSummaries.map((ev) => {
-                        const isSelectedChart =
-                          activeSwimmerProfile.selectedEvObj?.eventKey === ev.eventKey;
-                        return (
-                          <button
-                            key={ev.eventKey}
-                            type="button"
-                            onClick={() => {
-                              setProfileChartEventKey(ev.eventKey);
-                              const graphEl = document.getElementById('profile-sec-graph');
-                              if (graphEl) {
-                                graphEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                              }
-                            }}
-                            className={`w-full text-left rounded-xl border p-3.5 min-h-[62px] transition cursor-pointer ${
-                              isSelectedChart
-                                ? 'bg-cyan-50/80 border-cyan-400 shadow-2xs'
-                                : 'bg-white border-slate-200 active:bg-slate-50'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-extrabold text-sm text-slate-900">
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-100 text-slate-600 font-bold uppercase text-[10px]">
+                        <tr>
+                          <th className="py-2.5 px-3">Event</th>
+                          <th className="py-2.5 px-3">Career PB</th>
+                          <th className="py-2.5 px-3">Season Best</th>
+                          <th className="py-2.5 px-3">Split Best (S)</th>
+                          <th className="py-2.5 px-3">All-Time Rank</th>
+                          <th className="py-2.5 px-3 text-right">Progression</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {activeSwimmerProfile.eventSummaries.map((ev) => {
+                          const isSelectedChart =
+                            activeSwimmerProfile.selectedEvObj?.eventKey === ev.eventKey;
+                          return (
+                            <tr
+                              key={ev.eventKey}
+                              onClick={() => setProfileChartEventKey(ev.eventKey)}
+                              className={`cursor-pointer transition ${
+                                isSelectedChart ? 'bg-cyan-50/70' : 'hover:bg-slate-50'
+                              }`}
+                            >
+                              <td className="py-2.5 px-3 font-bold text-slate-900">
                                 {ev.eventLabel}
-                              </span>
-                              {ev.allTimeRank ? (
-                                <span
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                                    ev.allTimeRank === 1
-                                      ? 'bg-amber-200 text-amber-950'
-                                      : 'bg-amber-100 text-amber-900'
-                                  }`}
-                                >
-                                  {ev.allTimeRank === 1
-                                    ? '#1 School Record'
-                                    : `#${ev.allTimeRank} All-Time`}
-                                </span>
-                              ) : (
-                                <span className="text-[11px] font-bold text-cyan-700">
-                                  {isSelectedChart ? 'Viewing Graph' : 'Graph →'}
-                                </span>
-                              )}
-                            </div>
-                            <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs font-mono">
-                              <span className="font-extrabold text-cyan-800">
-                                PB: {ev.fullPb ? ev.fullPb.time : '—'}
-                              </span>
-                              <span className="font-semibold text-slate-600">
-                                SB: {ev.fullSb ? ev.fullSb.time : '—'}
-                              </span>
-                              {ev.splitPb && (
-                                <span className="text-amber-800">Split: {ev.splitPb.time} (S)</span>
-                              )}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Desktop Event PB Table */}
-                    <div className="hidden sm:block overflow-x-auto border border-slate-200 rounded-xl">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-slate-100 text-slate-600 font-bold uppercase text-[10px]">
-                          <tr>
-                            <th className="py-2.5 px-3">Event</th>
-                            <th className="py-2.5 px-3">Career PB</th>
-                            <th className="py-2.5 px-3">Season Best</th>
-                            <th className="py-2.5 px-3">Split Best (S)</th>
-                            <th className="py-2.5 px-3">All-Time Rank</th>
-                            <th className="py-2.5 px-3 text-right">Progression</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {activeSwimmerProfile.eventSummaries.map((ev) => {
-                            const isSelectedChart =
-                              activeSwimmerProfile.selectedEvObj?.eventKey === ev.eventKey;
-                            return (
-                              <tr
-                                key={ev.eventKey}
-                                onClick={() => setProfileChartEventKey(ev.eventKey)}
-                                className={`cursor-pointer transition ${
-                                  isSelectedChart ? 'bg-cyan-50/70' : 'hover:bg-slate-50'
-                                }`}
-                              >
-                                <td className="py-2.5 px-3 font-bold text-slate-900">
-                                  {ev.eventLabel}
-                                </td>
-                                <td className="py-2.5 px-3 font-mono font-extrabold text-cyan-800">
-                                  {ev.fullPb ? (
-                                    <div>
-                                      <span>{ev.fullPb.time}</span>
-                                      <span className="text-[10px] text-slate-400 font-normal ml-1.5">
-                                        ({formatDisplayDateMDY(ev.fullPb.date)})
-                                      </span>
-                                    </div>
-                                  ) : (
-                                    '—'
-                                  )}
-                                </td>
-                                <td className="py-2.5 px-3 font-mono font-semibold text-slate-700">
-                                  {ev.fullSb ? ev.fullSb.time : '—'}
-                                </td>
-                                <td className="py-2.5 px-3 font-mono text-amber-800">
-                                  {ev.splitPb ? `${ev.splitPb.time} (S)` : '—'}
-                                </td>
-                                <td className="py-2.5 px-3">
-                                  {ev.allTimeRank ? (
-                                    <span
-                                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                        ev.allTimeRank === 1
-                                          ? 'bg-amber-200 text-amber-950'
-                                          : 'bg-amber-100 text-amber-900'
-                                      }`}
-                                    >
-                                      {ev.allTimeRank === 1
-                                        ? '#1 School Record'
-                                        : `#${ev.allTimeRank} All-Time`}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono font-extrabold text-cyan-800">
+                                {ev.fullPb ? (
+                                  <div>
+                                    <span>{ev.fullPb.time}</span>
+                                    <span className="text-[10px] text-slate-400 font-normal ml-1.5">
+                                      ({formatDisplayDateMDY(ev.fullPb.date)})
                                     </span>
-                                  ) : (
-                                    <span className="text-slate-400">—</span>
-                                  )}
-                                </td>
-                                <td className="py-2.5 px-3 text-right">
+                                  </div>
+                                ) : (
+                                  '—'
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono font-semibold text-slate-700">
+                                {ev.fullSb ? ev.fullSb.time : '—'}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-amber-800">
+                                {ev.splitPb ? `${ev.splitPb.time} (S)` : '—'}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                {ev.allTimeRank ? (
                                   <span
-                                    className={`text-[11px] font-bold ${
-                                      isSelectedChart ? 'text-cyan-700' : 'text-slate-400'
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                      ev.allTimeRank === 1
+                                        ? 'bg-amber-200 text-amber-950'
+                                        : 'bg-amber-100 text-amber-900'
                                     }`}
                                   >
-                                    {isSelectedChart ? 'Viewing Graph' : 'Graph →'}
+                                    {ev.allTimeRank === 1
+                                      ? '#1 School Record'
+                                      : `#${ev.allTimeRank} All-Time`}
                                   </span>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </>
+                                ) : (
+                                  <span className="text-slate-400">—</span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 text-right">
+                                <span
+                                  className={`text-[11px] font-bold ${
+                                    isSelectedChart ? 'text-cyan-700' : 'text-slate-400'
+                                  }`}
+                                >
+                                  {isSelectedChart ? 'Viewing Graph' : 'Graph →'}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </div>
 
               {/* Time Progression SVG Chart for Selected Event */}
-              <div id="profile-sec-graph" className="scroll-mt-4">
               {activeSwimmerProfile.selectedEvObj && (() => {
                 const chartEv = activeSwimmerProfile.selectedEvObj;
                 const chartSwims = chartEv.swims.filter(
@@ -16882,11 +16105,10 @@ export default function App() {
                   </div>
                 );
               })()}
-              </div>
 
               {/* Full Chronological Swim Log */}
               {activeSwimmerProfile.chronologicalLog.length > 0 && (
-                <div id="profile-sec-log" className="space-y-2.5 scroll-mt-4">
+                <div className="space-y-2.5">
                   <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
                     {profileCurrentSeasonOnly
                       ? `Current Season Swim Log (${activeSwimmerProfile.chronologicalLog.length})`
@@ -16929,17 +16151,6 @@ export default function App() {
                   </div>
                 </div>
               )}
-            </div>
-
-            {/* Bottom Thumb-Zone Close Bar on Mobile */}
-            <div className="sm:hidden px-4 py-3 bg-slate-50 border-t border-slate-200 shrink-0">
-              <button
-                type="button"
-                onClick={() => setProfileSwimmerName(null)}
-                className="w-full min-h-[46px] rounded-xl bg-slate-900 active:bg-slate-800 text-white text-sm font-extrabold cursor-pointer"
-              >
-                Close Swimmer Card
-              </button>
             </div>
           </div>
         </div>
