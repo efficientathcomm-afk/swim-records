@@ -8882,6 +8882,1598 @@ export default function App() {
           </div>
         )}
 
+              {/* SUB-TAB B: MASTER ROSTER */}
+              {historySubTab === 'roster' && (
+                <div className="p-5 sm:p-6 space-y-5">
+                  <div className="bg-cyan-50/50 p-4 rounded-xl border border-cyan-200/80 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-bold uppercase tracking-wider text-cyan-900 flex items-center gap-1.5">
+                        <UserPlus className="w-4 h-4 text-cyan-700" />
+                        Mass Roster Importer
+                      </label>
+                      <span className="text-[11px] text-cyan-800 font-medium">
+                        Columns:{' '}
+                        <code className="bg-white px-1 rounded">
+                          Name, Gender, Active (Yes/No), Aliases (semicolon-separated)
+                        </code>
+                      </span>
+                    </div>
+                    <textarea
+                      rows={4}
+                      value={bulkRosterText}
+                      onChange={(e) => setBulkRosterText(e.target.value)}
+                      placeholder={`Name, Gender, Active, Aliases\nKathleen Miller, Women, Yes, Kate Miller\nDelanie McKenzie, Women, Yes, Lanie McKenzie\nCharles Schundler, Men, No, Jackson Schundler`}
+                      className="w-full p-3 text-xs font-mono bg-white border border-cyan-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        onClick={handleBulkImportRoster}
+                        disabled={!bulkRosterText.trim()}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-white transition cursor-pointer"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        Mass Import Athletes
+                      </button>
+
+                      {historicalRecords.length > 0 && (
+                        <button
+                          onClick={handleSyncMasterListsFromDatabase}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer"
+                        >
+                          <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                          Sync Missing from DB
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Single Athlete Quick-Add Bar */}
+                  <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 flex-1">
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
+                          Quick-Add Single Athlete
+                        </label>
+                        <input
+                          type="text"
+                          value={newAthleteName}
+                          onChange={(e) => setNewAthleteName(e.target.value)}
+                          placeholder="e.g., Kathleen Miller"
+                          className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
+                          Gender
+                        </label>
+                        <select
+                          value={newAthleteGender}
+                          onChange={(e) => setNewAthleteGender(e.target.value)}
+                          className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                        >
+                          <option value="Women">Women</option>
+                          <option value="Men">Men</option>
+                        </select>
+                      </div>
+                      <div className="flex items-end gap-2">
+                        <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 px-3 py-2.5 rounded-lg cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={newAthleteActive}
+                            onChange={(e) => setNewAthleteActive(e.target.checked)}
+                            className="rounded text-cyan-600 focus:ring-cyan-500"
+                          />
+                          Active
+                        </label>
+                        <button
+                          onClick={() => {
+                            if (!newAthleteName.trim()) return;
+                            if (resolveMasterAthlete(newAthleteName)) {
+                              setBenchmarkStatusMsg(
+                                `"${newAthleteName.trim()}" already exists in the Master Roster.`
+                              );
+                              return;
+                            }
+                            const created = {
+                              id: `ath-${Date.now()}`,
+                              canonicalName: newAthleteName.trim(),
+                              gender: newAthleteGender,
+                              isActive: newAthleteActive,
+                              aliases: [],
+                            };
+                            updateMasterRoster([...masterRoster, created], [created]);
+                            setNewAthleteName('');
+                          }}
+                          className="px-4 py-2 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white transition cursor-pointer"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Master Roster Table (Sorted by Last Name) */}
+                  {masterRoster.length === 0 ? (
+                    <div className="text-center py-10 text-sm text-slate-500 border border-dashed border-slate-200 rounded-xl">
+                      No athletes in the Master Roster yet. Use the Mass Roster Importer above or
+                      sync from your database.
+                    </div>
+                  ) : (
+                    (() => {
+                      const filteredRoster = masterRoster
+                        .filter((ath) => {
+                          if (rosterFilterGender !== 'ALL' && ath.gender !== rosterFilterGender) {
+                            return false;
+                          }
+                          if (rosterFilterActive === 'ACTIVE' && !ath.isActive) return false;
+                          if (rosterFilterActive === 'INACTIVE' && ath.isActive) return false;
+                          if (rosterSearchQuery.trim() !== '') {
+                            const q = rosterSearchQuery.toLowerCase();
+                            const hay = `${ath.canonicalName} ${(ath.aliases || []).join(' ')}`.toLowerCase();
+                            if (!hay.includes(q)) return false;
+                          }
+                          return true;
+                        })
+                        .sort((a, b) => compareByLastName(a.canonicalName, b.canonicalName));
+
+                      return (
+                        <div className="space-y-3">
+                          {/* Roster Filter Bar */}
+                          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-2.5 flex-1">
+                              <div className="relative flex-1 min-w-[180px] max-w-xs">
+                                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                <input
+                                  type="text"
+                                  value={rosterSearchQuery}
+                                  onChange={(e) => setRosterSearchQuery(e.target.value)}
+                                  placeholder="Search name or alias..."
+                                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                                />
+                              </div>
+
+                              {/* Gender Filter */}
+                              <div className="flex bg-slate-200/70 p-0.5 rounded-lg text-xs font-bold">
+                                {[
+                                  { id: 'ALL', label: 'All Genders' },
+                                  { id: 'Women', label: 'Women' },
+                                  { id: 'Men', label: 'Men' },
+                                ].map((opt) => (
+                                  <button
+                                    key={opt.id}
+                                    onClick={() => setRosterFilterGender(opt.id)}
+                                    className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                                      rosterFilterGender === opt.id
+                                        ? 'bg-white text-slate-900 shadow-xs'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                ))}
+                              </div>
+
+                              {/* Active Status Filter */}
+                              <div className="flex bg-slate-200/70 p-0.5 rounded-lg text-xs font-bold">
+                                {[
+                                  { id: 'ALL', label: 'All Status' },
+                                  { id: 'ACTIVE', label: 'Active' },
+                                  { id: 'INACTIVE', label: 'Inactive' },
+                                ].map((opt) => (
+                                  <button
+                                    key={opt.id}
+                                    onClick={() => setRosterFilterActive(opt.id)}
+                                    className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                                      rosterFilterActive === opt.id
+                                        ? 'bg-white text-slate-900 shadow-xs'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-3 text-xs text-slate-600 shrink-0">
+                              <span>
+                                Showing <strong>{filteredRoster.length}</strong> of{' '}
+                                <strong>{masterRoster.length}</strong>
+                              </span>
+                              {(rosterSearchQuery ||
+                                rosterFilterGender !== 'ALL' ||
+                                rosterFilterActive !== 'ALL') && (
+                                <button
+                                  onClick={() => {
+                                    setRosterSearchQuery('');
+                                    setRosterFilterGender('ALL');
+                                    setRosterFilterActive('ALL');
+                                  }}
+                                  className="font-bold text-cyan-700 hover:underline cursor-pointer"
+                                >
+                                  Reset
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {filteredRoster.length === 0 ? (
+                            <div className="text-center py-8 text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
+                              No athletes match the selected roster filters.
+                            </div>
+                          ) : (
+                            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                              <table className="w-full text-left text-xs">
+                                <thead className="bg-slate-100 text-slate-600 font-bold uppercase text-[10px]">
+                                  <tr>
+                                    <th className="py-2.5 px-4">Canonical Name</th>
+                                    <th className="py-2.5 px-4">Gender</th>
+                                    <th className="py-2.5 px-4 text-center">Status</th>
+                                    <th className="py-2.5 px-4">Saved Aliases</th>
+                                    <th className="py-2.5 px-4 text-center">Actions</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                  {filteredRoster.map((ath) => {
+                                    const isEditingAth = editingRosterId === ath.id;
+                                    if (isEditingAth) {
+                                      return (
+                                        <tr key={ath.id} className="bg-cyan-50/70">
+                                          <td className="py-2.5 px-4">
+                                            <input
+                                              type="text"
+                                              value={editRosterDraft.canonicalName}
+                                              onChange={(e) =>
+                                                setEditRosterDraft((prev) => ({
+                                                  ...prev,
+                                                  canonicalName: e.target.value,
+                                                }))
+                                              }
+                                              className="w-full px-2.5 py-1.5 text-xs font-bold bg-white border border-cyan-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                                            />
+                                            <label className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-cyan-900 cursor-pointer">
+                                              <input
+                                                type="checkbox"
+                                                checked={editRosterDraft.propagateToDb}
+                                                onChange={(e) =>
+                                                  setEditRosterDraft((prev) => ({
+                                                    ...prev,
+                                                    propagateToDb: e.target.checked,
+                                                  }))
+                                                }
+                                                className="rounded text-cyan-600"
+                                              />
+                                              Update matching DB rows
+                                            </label>
+                                          </td>
+                                          <td className="py-2.5 px-4 align-top">
+                                            <select
+                                              value={editRosterDraft.gender}
+                                              onChange={(e) =>
+                                                setEditRosterDraft((prev) => ({
+                                                  ...prev,
+                                                  gender: e.target.value,
+                                                }))
+                                              }
+                                              className="px-2 py-1.5 text-xs bg-white border border-cyan-300 rounded-lg"
+                                            >
+                                              <option value="Women">Women</option>
+                                              <option value="Men">Men</option>
+                                            </select>
+                                          </td>
+                                          <td className="py-2.5 px-4 text-center align-top">
+                                            <label className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 bg-white border border-cyan-300 px-2 py-1 rounded-lg cursor-pointer">
+                                              <input
+                                                type="checkbox"
+                                                checked={editRosterDraft.isActive}
+                                                onChange={(e) =>
+                                                  setEditRosterDraft((prev) => ({
+                                                    ...prev,
+                                                    isActive: e.target.checked,
+                                                  }))
+                                                }
+                                                className="rounded text-cyan-600"
+                                              />
+                                              Active
+                                            </label>
+                                          </td>
+                                          <td className="py-2.5 px-4 align-top">
+                                            <input
+                                              type="text"
+                                              value={editRosterDraft.aliasesText}
+                                              onChange={(e) =>
+                                                setEditRosterDraft((prev) => ({
+                                                  ...prev,
+                                                  aliasesText: e.target.value,
+                                                }))
+                                              }
+                                              placeholder="Semicolon or comma separated aliases..."
+                                              className="w-full px-2.5 py-1.5 text-xs bg-white border border-cyan-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                                            />
+                                          </td>
+                                          <td className="py-2.5 px-4 text-center align-top">
+                                            <div className="inline-flex items-center gap-1">
+                                              <button
+                                                type="button"
+                                                onClick={() => handleSaveMasterRosterEdit(ath)}
+                                                className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                                              >
+                                                Save
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => setEditingRosterId(null)}
+                                                className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                                              >
+                                                Cancel
+                                              </button>
+                                            </div>
+                                          </td>
+                                        </tr>
+                                      );
+                                    }
+
+                                    return (
+                                      <tr key={ath.id} className="hover:bg-slate-50">
+                                        <td className="py-2.5 px-4 font-bold text-slate-900">
+                                          {ath.canonicalName}
+                                        </td>
+                                        <td className="py-2.5 px-4 text-slate-600">{ath.gender}</td>
+                                        <td className="py-2.5 px-4 text-center">
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const updatedItem = { ...ath, isActive: !ath.isActive };
+                                              updateMasterRoster(
+                                                masterRoster.map((item) =>
+                                                  item.id === ath.id ? updatedItem : item
+                                                ),
+                                                [updatedItem]
+                                              );
+                                            }}
+                                            title="Click to toggle Active / Inactive status"
+                                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold transition cursor-pointer ${
+                                              ath.isActive
+                                                ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                                                : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                                            }`}
+                                          >
+                                            {ath.isActive ? 'Active' : 'Inactive'}
+                                          </button>
+                                        </td>
+                                        <td className="py-2.5 px-4 text-slate-500">
+                                          {(ath.aliases || []).length > 0 ? (
+                                            <div className="flex flex-wrap gap-1">
+                                              {ath.aliases.map((al) => (
+                                                <span
+                                                  key={al}
+                                                  className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px]"
+                                                >
+                                                  {al}
+                                                </span>
+                                              ))}
+                                            </div>
+                                          ) : (
+                                            <span className="text-slate-400 italic">None</span>
+                                          )}
+                                        </td>
+                                        <td className="py-2.5 px-4 text-center">
+                                          <div className="inline-flex items-center gap-1.5">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setEditingRosterId(ath.id);
+                                                setEditRosterDraft({
+                                                  canonicalName: ath.canonicalName || '',
+                                                  gender: ath.gender || 'Women',
+                                                  isActive: Boolean(ath.isActive),
+                                                  aliasesText: (ath.aliases || []).join('; '),
+                                                  propagateToDb: true,
+                                                });
+                                              }}
+                                              className="px-2 py-1 rounded text-[11px] font-bold text-cyan-700 hover:bg-cyan-50 border border-cyan-200 cursor-pointer"
+                                            >
+                                              Edit
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                updateMasterRoster(
+                                                  masterRoster.filter((item) => item.id !== ath.id),
+                                                  null,
+                                                  ath.id
+                                                )
+                                              }
+                                              title="Remove athlete from Master Roster"
+                                              className="text-slate-400 hover:text-red-600 p-1 cursor-pointer"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()
+                  )}
+                </div>
+              )}
+
+              {/* SUB-TAB C: MASTER COMPETITIONS */}
+              {historySubTab === 'competitions' && (
+                <div className="p-5 sm:p-6 space-y-5">
+                  <div className="bg-cyan-50/50 p-4 rounded-xl border border-cyan-200/80 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-bold uppercase tracking-wider text-cyan-900 flex items-center gap-1.5">
+                        <Building2 className="w-4 h-4 text-cyan-700" />
+                        Mass Competitions Importer (Each Competition + Date is a Unique Meet)
+                      </label>
+                      <span className="text-[11px] text-cyan-800 font-medium">
+                        Columns:{' '}
+                        <code className="bg-white px-1 rounded">
+                          Competition Name, Date (YYYY-MM-DD), Location, Aliases
+                        </code>
+                      </span>
+                    </div>
+                    <textarea
+                      rows={4}
+                      value={bulkCompText}
+                      onChange={(e) => setBulkCompText(e.target.value)}
+                      placeholder={`Competition Name, Date, Location, Aliases\nGettysburg Invitational, 2026-10-24, Gettysburg PA, Gettysburg Invite\nCentennial Conference Championships, 2026-02-20, Lancaster PA, CC Championships`}
+                      className="w-full p-3 text-xs font-mono bg-white border border-cyan-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    />
+                    <button
+                      onClick={handleBulkImportCompetitions}
+                      disabled={!bulkCompText.trim()}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-white transition cursor-pointer"
+                    >
+                      <Calendar className="w-3.5 h-3.5" />
+                      Mass Import Competitions
+                    </button>
+                  </div>
+
+                  {/* Single Competition Quick-Add */}
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200 items-end">
+                    <div className="md:col-span-2">
+                      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
+                        Competition Name
+                      </label>
+                      <input
+                        type="text"
+                        value={newCompName}
+                        onChange={(e) => setNewCompName(e.target.value)}
+                        placeholder="e.g., Centennial Conference Championships"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
+                        Meet Date
+                      </label>
+                      <input
+                        type="date"
+                        value={newCompDate}
+                        onChange={(e) => setNewCompDate(e.target.value)}
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={newCompLocation}
+                        onChange={(e) => setNewCompLocation(e.target.value)}
+                        placeholder="Location (e.g., Lancaster PA)"
+                        className="flex-1 px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+                      />
+                      <button
+                        onClick={() => {
+                          if (!newCompName.trim()) return;
+                          const created = {
+                            id: `comp-${Date.now()}`,
+                            canonicalName: newCompName.trim(),
+                            date: normalizeDateIso(newCompDate),
+                            defaultLocation: newCompLocation.trim(),
+                            aliases: [],
+                          };
+                          updateMasterCompetitions([...masterCompetitions, created], [created]);
+                          setNewCompName('');
+                          setNewCompDate('');
+                          setNewCompLocation('');
+                        }}
+                        className="px-4 py-2 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
+                      >
+                        Add
+                      </button>
+                    </div>
+                  </div>
+
+                  {masterCompetitions.length === 0 ? (
+                    <div className="text-center py-10 text-sm text-slate-500 border border-dashed border-slate-200 rounded-xl">
+                      No competitions in Master Competitions yet.
+                    </div>
+                  ) : (
+                    (() => {
+                      const qComp = compSearchQuery.trim().toLowerCase();
+                      const qCompDate = compFilterDate.trim().toLowerCase();
+                      const dir = compSortConfig.direction === 'asc' ? 1 : -1;
+
+                      const filteredSortedComps = masterCompetitions
+                        .filter((comp) => {
+                          if (qComp) {
+                            const hay = `${comp.canonicalName || ''} ${
+                              comp.defaultLocation || ''
+                            } ${(comp.aliases || []).join(' ')}`.toLowerCase();
+                            if (!hay.includes(qComp)) return false;
+                          }
+                          if (
+                            qCompDate &&
+                            !String(comp.date || '').toLowerCase().includes(qCompDate)
+                          ) {
+                            return false;
+                          }
+                          return true;
+                        })
+                        .slice()
+                        .sort((a, b) => {
+                          switch (compSortConfig.key) {
+                            case 'canonicalName':
+                              return (
+                                String(a.canonicalName || '').localeCompare(
+                                  String(b.canonicalName || '')
+                                ) * dir
+                              );
+                            case 'defaultLocation':
+                              return (
+                                String(a.defaultLocation || '').localeCompare(
+                                  String(b.defaultLocation || '')
+                                ) * dir
+                              );
+                            case 'date':
+                            default: {
+                              const cmp = String(a.date || '').localeCompare(
+                                String(b.date || '')
+                              );
+                              if (cmp !== 0) return cmp * dir;
+                              return String(a.canonicalName || '').localeCompare(
+                                String(b.canonicalName || '')
+                              );
+                            }
+                          }
+                        });
+
+                      const toggleCompSort = (key) => {
+                        setCompSortConfig((prev) => ({
+                          key,
+                          direction:
+                            prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc',
+                        }));
+                      };
+
+                      return (
+                        <div className="space-y-3">
+                          {/* Competition Search, Date Filter & Count Bar */}
+                          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-2.5 flex-1">
+                              <div className="relative flex-1 min-w-[180px] max-w-xs">
+                                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                <input
+                                  type="text"
+                                  value={compSearchQuery}
+                                  onChange={(e) => setCompSearchQuery(e.target.value)}
+                                  placeholder="Search meet, location, or alias..."
+                                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                                />
+                              </div>
+
+                              <input
+                                type="text"
+                                value={compFilterDate}
+                                onChange={(e) => setCompFilterDate(e.target.value)}
+                                placeholder="Filter date (e.g., 2026 or 2026-11)"
+                                className="w-48 px-3 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                              />
+                            </div>
+
+                            <div className="flex items-center gap-3 text-xs text-slate-600 shrink-0">
+                              <span>
+                                Showing <strong>{filteredSortedComps.length}</strong> of{' '}
+                                <strong>{masterCompetitions.length}</strong>
+                              </span>
+                              {(compSearchQuery || compFilterDate) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setCompSearchQuery('');
+                                    setCompFilterDate('');
+                                  }}
+                                  className="font-bold text-cyan-700 hover:underline cursor-pointer"
+                                >
+                                  Reset
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {filteredSortedComps.length === 0 ? (
+                            <div className="text-center py-8 text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
+                              No competitions match your active search or date filter.
+                            </div>
+                          ) : (
+                            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                              <table className="w-full text-left text-xs">
+                                <thead className="bg-slate-100 text-slate-600 font-bold uppercase text-[10px]">
+                                  <tr>
+                                    <th
+                                      onClick={() => toggleCompSort('canonicalName')}
+                                      className="py-2.5 px-4 cursor-pointer hover:text-slate-900 select-none"
+                                    >
+                                      <div className="inline-flex items-center gap-1">
+                                        <span>Canonical Competition</span>
+                                        <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                                      </div>
+                                    </th>
+                                    <th
+                                      onClick={() => toggleCompSort('date')}
+                                      className="py-2.5 px-4 cursor-pointer hover:text-slate-900 select-none"
+                                    >
+                                      <div className="inline-flex items-center gap-1">
+                                        <span>Date</span>
+                                        <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                                      </div>
+                                    </th>
+                                    <th
+                                      onClick={() => toggleCompSort('defaultLocation')}
+                                      className="py-2.5 px-4 cursor-pointer hover:text-slate-900 select-none"
+                                    >
+                                      <div className="inline-flex items-center gap-1">
+                                        <span>Default Location</span>
+                                        <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                                      </div>
+                                    </th>
+                                    <th className="py-2.5 px-4">Saved Aliases</th>
+                                    <th className="py-2.5 px-4 text-center">Actions</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                  {filteredSortedComps.map((comp) => {
+                                    const isEditingComp = editingCompId === comp.id;
+                                    if (isEditingComp) {
+                                      return (
+                                        <tr key={comp.id} className="bg-cyan-50/70">
+                                          <td className="py-2.5 px-4">
+                                            <input
+                                              type="text"
+                                              value={editCompDraft.canonicalName}
+                                              onChange={(e) =>
+                                                setEditCompDraft((prev) => ({
+                                                  ...prev,
+                                                  canonicalName: e.target.value,
+                                                }))
+                                              }
+                                              className="w-full px-2.5 py-1.5 text-xs font-bold bg-white border border-cyan-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                                            />
+                                            <label className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-cyan-900 cursor-pointer">
+                                              <input
+                                                type="checkbox"
+                                                checked={editCompDraft.propagateToDb}
+                                                onChange={(e) =>
+                                                  setEditCompDraft((prev) => ({
+                                                    ...prev,
+                                                    propagateToDb: e.target.checked,
+                                                  }))
+                                                }
+                                                className="rounded text-cyan-600"
+                                              />
+                                              Update matching DB rows
+                                            </label>
+                                          </td>
+                                          <td className="py-2.5 px-4 align-top">
+                                            <input
+                                              type="date"
+                                              value={editCompDraft.date}
+                                              onChange={(e) =>
+                                                setEditCompDraft((prev) => ({
+                                                  ...prev,
+                                                  date: e.target.value,
+                                                }))
+                                              }
+                                              className="px-2 py-1.5 text-xs font-mono bg-white border border-cyan-300 rounded-lg"
+                                            />
+                                          </td>
+                                          <td className="py-2.5 px-4 align-top">
+                                            <input
+                                              type="text"
+                                              value={editCompDraft.defaultLocation}
+                                              onChange={(e) =>
+                                                setEditCompDraft((prev) => ({
+                                                  ...prev,
+                                                  defaultLocation: e.target.value,
+                                                }))
+                                              }
+                                              placeholder="Location..."
+                                              className="w-full px-2.5 py-1.5 text-xs bg-white border border-cyan-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                                            />
+                                          </td>
+                                          <td className="py-2.5 px-4 align-top">
+                                            <input
+                                              type="text"
+                                              value={editCompDraft.aliasesText}
+                                              onChange={(e) =>
+                                                setEditCompDraft((prev) => ({
+                                                  ...prev,
+                                                  aliasesText: e.target.value,
+                                                }))
+                                              }
+                                              placeholder="Semicolon or comma separated aliases..."
+                                              className="w-full px-2.5 py-1.5 text-xs bg-white border border-cyan-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                                            />
+                                          </td>
+                                          <td className="py-2.5 px-4 text-center align-top">
+                                            <div className="inline-flex items-center gap-1">
+                                              <button
+                                                type="button"
+                                                onClick={() => handleSaveMasterCompetitionEdit(comp)}
+                                                className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                                              >
+                                                Save
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => setEditingCompId(null)}
+                                                className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                                              >
+                                                Cancel
+                                              </button>
+                                            </div>
+                                          </td>
+                                        </tr>
+                                      );
+                                    }
+
+                                    return (
+                                      <tr key={comp.id} className="hover:bg-slate-50">
+                                        <td className="py-2.5 px-4 font-bold text-slate-900">
+                                          {comp.canonicalName}
+                                        </td>
+                                        <td className="py-2.5 px-4 font-mono text-slate-600">
+                                          {comp.date || 'Any Date'}
+                                        </td>
+                                        <td className="py-2.5 px-4 text-slate-600">
+                                          {comp.defaultLocation || '—'}
+                                        </td>
+                                        <td className="py-2.5 px-4 text-slate-500">
+                                          {(comp.aliases || []).length > 0 ? (
+                                            <div className="flex flex-wrap gap-1">
+                                              {comp.aliases.map((al) => (
+                                                <span
+                                                  key={al}
+                                                  className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px]"
+                                                >
+                                                  {al}
+                                                </span>
+                                              ))}
+                                            </div>
+                                          ) : (
+                                            <span className="text-slate-400 italic">None</span>
+                                          )}
+                                        </td>
+                                        <td className="py-2.5 px-4 text-center">
+                                          <div className="inline-flex items-center gap-1.5">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setEditingCompId(comp.id);
+                                                setEditCompDraft({
+                                                  canonicalName: comp.canonicalName || '',
+                                                  date: normalizeDateIso(comp.date || ''),
+                                                  defaultLocation: comp.defaultLocation || '',
+                                                  aliasesText: (comp.aliases || []).join('; '),
+                                                  propagateToDb: true,
+                                                });
+                                              }}
+                                              className="px-2 py-1 rounded text-[11px] font-bold text-cyan-700 hover:bg-cyan-50 border border-cyan-200 cursor-pointer"
+                                            >
+                                              Edit
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                updateMasterCompetitions(
+                                                  masterCompetitions.filter(
+                                                    (item) => item.id !== comp.id
+                                                  ),
+                                                  null,
+                                                  comp.id
+                                                )
+                                              }
+                                              className="text-slate-400 hover:text-red-600 p-1 cursor-pointer"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()
+                  )}
+                </div>
+              )}
+
+              {/* SUB-TAB C2: MASTER EVENTS */}
+              {historySubTab === 'events' && (
+                <div className="p-5 sm:p-6 space-y-5">
+                  <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 flex flex-col md:flex-row md:items-end gap-3">
+                    <div className="flex-1">
+                      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
+                        Canonical Event Name
+                      </label>
+                      <input
+                        type="text"
+                        value={newEventName}
+                        onChange={(e) => setNewEventName(e.target.value)}
+                        placeholder="e.g., Women 100 Freestyle"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                      />
+                    </div>
+                    <div className="flex-1">
+                      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
+                        Optional Alias (e.g., W 100 Free)
+                      </label>
+                      <input
+                        type="text"
+                        value={newEventAlias}
+                        onChange={(e) => setNewEventAlias(e.target.value)}
+                        placeholder="e.g., W 100 Free"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                      />
+                    </div>
+                    <button
+                      onClick={() => {
+                        const cleanName = newEventName.trim();
+                        if (!cleanName) return;
+                        const evKey = normalizeEventKey(cleanName) || cleanName.toLowerCase();
+                        const existing = masterEvents.find(
+                          (ev) => ev.canonicalName.toLowerCase() === cleanName.toLowerCase()
+                        );
+                        if (existing) {
+                          if (newEventAlias.trim()) {
+                            const updated = {
+                              ...existing,
+                              aliases: Array.from(
+                                new Set([...(existing.aliases || []), newEventAlias.trim()])
+                              ),
+                            };
+                            updateMasterEvents(
+                              masterEvents.map((e) => (e.id === existing.id ? updated : e)),
+                              [updated]
+                            );
+                          }
+                        } else {
+                          const created = {
+                            id: `ev-${Date.now()}`,
+                            canonicalName: cleanName,
+                            eventKey: evKey,
+                            gender: cleanName.toLowerCase().startsWith('men') ? 'Men' : 'Women',
+                            isRelay: cleanName.toLowerCase().includes('relay'),
+                            aliases: newEventAlias.trim() ? [newEventAlias.trim()] : [],
+                          };
+                          updateMasterEvents([...masterEvents, created], [created]);
+                        }
+                        setNewEventName('');
+                        setNewEventAlias('');
+                      }}
+                      className="px-4 py-2 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer"
+                    >
+                      Save Event / Alias
+                    </button>
+                  </div>
+
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-100 text-slate-600 font-bold uppercase text-[10px]">
+                        <tr>
+                          <th className="py-2.5 px-4">Canonical Event</th>
+                          <th className="py-2.5 px-4">Gender</th>
+                          <th className="py-2.5 px-4">Type</th>
+                          <th className="py-2.5 px-4">Saved Aliases</th>
+                          <th className="py-2.5 px-4 text-center">Remove</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {masterEvents.map((ev) => (
+                          <tr key={ev.id} className="hover:bg-slate-50">
+                            <td className="py-2.5 px-4 font-bold text-slate-900">
+                              {ev.canonicalName}
+                            </td>
+                            <td className="py-2.5 px-4 text-slate-600">{ev.gender}</td>
+                            <td className="py-2.5 px-4 text-slate-600">
+                              {ev.isRelay ? 'Relay' : 'Individual'}
+                            </td>
+                            <td className="py-2.5 px-4 text-slate-500">
+                              {(ev.aliases || []).length > 0 ? (
+                                <div className="flex flex-wrap gap-1">
+                                  {ev.aliases.map((al) => (
+                                    <span
+                                      key={al}
+                                      className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px]"
+                                    >
+                                      {al}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="text-slate-400 italic">Auto-normalized</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-4 text-center">
+                              <button
+                                onClick={() =>
+                                  updateMasterEvents(
+                                    masterEvents.filter((item) => item.id !== ev.id),
+                                    null,
+                                    ev.id
+                                  )
+                                }
+                                className="text-slate-400 hover:text-red-600 p-1 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* SUB-TAB D: COMMITTED DATABASE */}
+              {historySubTab === 'database' && (
+                <div className="p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-xs font-bold text-slate-700">
+                      {filteredSortedDbRecords.length === historicalRecords.length
+                        ? `${historicalRecords.length} total committed records`
+                        : `Showing ${filteredSortedDbRecords.length} matching records (of ${historicalRecords.length} total)`}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {historicalRecords.length > 0 && (
+                        <>
+                          <button
+                            onClick={handleExportMasterCsv}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5 text-cyan-400" />
+                            Export Master CSV
+                          </button>
+                          <button
+                            onClick={() => {
+                              updateHistoricalRecords([], null, true);
+                              setBenchmarkStatusMsg('Cleared historical benchmark database.');
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 border border-red-200 transition cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Clear Entire Database
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Multi-Field Filter Bar */}
+                  {historicalRecords.length > 0 && (
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                        <div className="relative">
+                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            value={dbSearchName}
+                            onChange={(e) => {
+                              setDbSearchName(e.target.value);
+                              setDbPage(1);
+                            }}
+                            placeholder="Filter by athlete name..."
+                            className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                          />
+                        </div>
+
+                        <select
+                          value={dbFilterEvent}
+                          onChange={(e) => {
+                            setDbFilterEvent(e.target.value);
+                            setDbPage(1);
+                          }}
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                        >
+                          <option value="ALL">All Events ({dbFilterOptions.events.length})</option>
+                          {dbFilterOptions.events.map((ev) => (
+                            <option key={ev} value={ev}>
+                              {ev}
+                            </option>
+                          ))}
+                        </select>
+
+                        <select
+                          value={dbFilterCompetition}
+                          onChange={(e) => {
+                            setDbFilterCompetition(e.target.value);
+                            setDbPage(1);
+                          }}
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                        >
+                          <option value="ALL">
+                            All Competitions ({dbFilterOptions.competitions.length})
+                          </option>
+                          {dbFilterOptions.competitions.map((comp) => (
+                            <option key={comp} value={comp}>
+                              {comp}
+                            </option>
+                          ))}
+                        </select>
+
+                        <input
+                          type="text"
+                          value={dbFilterDate}
+                          onChange={(e) => {
+                            setDbFilterDate(e.target.value);
+                            setDbPage(1);
+                          }}
+                          placeholder="Filter date (e.g., 2026 or 2026-02)"
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                        />
+
+                        <select
+                          value={dbFilterType}
+                          onChange={(e) => {
+                            setDbFilterType(e.target.value);
+                            setDbPage(1);
+                          }}
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                        >
+                          <option value="ALL">All Record Types</option>
+                          <option value="OFFICIAL">Official Individual</option>
+                          <option value="RELAY_LEADOFF">Relay Lead-Off (R)</option>
+                          <option value="INTERMEDIATE_SPLIT">Intermediate Split (S)</option>
+                          <option value="RELAY_WIN">Relay Win</option>
+                        </select>
+                      </div>
+
+                      {(dbSearchName ||
+                        dbFilterEvent !== 'ALL' ||
+                        dbFilterCompetition !== 'ALL' ||
+                        dbFilterDate ||
+                        dbFilterType !== 'ALL') && (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            onClick={() =>
+                              setPendingDbDeleteIds(filteredSortedDbRecords.map((r) => r.id))
+                            }
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 transition cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            Delete All {filteredSortedDbRecords.length} Filtered Records
+                          </button>
+                          <button
+                            onClick={() => {
+                              setDbSearchName('');
+                              setDbFilterEvent('ALL');
+                              setDbFilterCompetition('ALL');
+                              setDbFilterDate('');
+                              setDbFilterType('ALL');
+                              setDbPage(1);
+                            }}
+                            className="text-[11px] font-bold text-cyan-700 hover:underline cursor-pointer"
+                          >
+                            Reset All Filters
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Selected Rows Action Bar */}
+                  {selectedDbIds.size > 0 && (
+                    <div className="bg-slate-900 text-white px-4 py-2.5 rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs shadow-sm">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-cyan-300">
+                          {selectedDbIds.size} record{selectedDbIds.size === 1 ? '' : 's'} selected
+                        </span>
+                        <button
+                          onClick={() => setSelectedDbIds(new Set())}
+                          className="text-slate-300 hover:text-white underline cursor-pointer"
+                        >
+                          Clear selection
+                        </button>
+                      </div>
+                      <button
+                        onClick={() => setPendingDbDeleteIds(Array.from(selectedDbIds))}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold bg-red-600 hover:bg-red-500 text-white transition cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Delete Selected ({selectedDbIds.size})
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Inline Two-Step Delete Confirmation Banner */}
+                  {pendingDbDeleteIds && pendingDbDeleteIds.length > 0 && (
+                    <div className="bg-red-50 border border-red-300 text-red-950 px-4 py-3 rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs shadow-sm">
+                      <div className="flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                        <span>
+                          Permanently delete{' '}
+                          <strong>
+                            {pendingDbDeleteIds.length} database record
+                            {pendingDbDeleteIds.length === 1 ? '' : 's'}
+                          </strong>{' '}
+                          from local storage and Firestore?
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => setPendingDbDeleteIds(null)}
+                          className="px-3 py-1.5 rounded-lg font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          onClick={() => handleDeleteDbRecords(pendingDbDeleteIds)}
+                          className="px-3.5 py-1.5 rounded-lg font-extrabold bg-red-600 hover:bg-red-500 text-white cursor-pointer"
+                        >
+                          Yes, Delete Permanently
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {historicalRecords.length === 0 ? (
+                    <div className="text-center py-12 text-sm text-slate-500 border border-dashed border-slate-200 rounded-xl">
+                      No historical performances committed yet. Import rows from Google Sheets in
+                      the first tab or commit a `.cl2` meet in Post-Meet Tools.
+                    </div>
+                  ) : filteredSortedDbRecords.length === 0 ? (
+                    <div className="text-center py-10 text-sm text-slate-500 border border-dashed border-slate-200 rounded-xl">
+                      No database records match your active filters.
+                    </div>
+                  ) : (
+                    <>
+                      <div className="overflow-x-auto border border-slate-200 rounded-xl max-h-[540px]">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-100 text-slate-600 font-bold uppercase text-[10px] sticky top-0 z-10">
+                            <tr>
+                              <th className="py-2.5 px-3 w-9">
+                                <input
+                                  type="checkbox"
+                                  checked={
+                                    paginatedDbRecords.length > 0 &&
+                                    paginatedDbRecords.every((r) => selectedDbIds.has(r.id))
+                                  }
+                                  onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    setSelectedDbIds((prev) => {
+                                      const next = new Set(prev);
+                                      paginatedDbRecords.forEach((r) => {
+                                        if (checked) next.add(r.id);
+                                        else next.delete(r.id);
+                                      });
+                                      return next;
+                                    });
+                                  }}
+                                  title="Select all rows on this page"
+                                  className="rounded text-cyan-600 cursor-pointer"
+                                />
+                              </th>
+                              <th
+                                onClick={() => handleDbSort('swimmerName')}
+                                className="py-2.5 px-3 cursor-pointer hover:text-slate-900 select-none"
+                              >
+                                <div className="inline-flex items-center gap-1">
+                                  <span>Athlete</span>
+                                  <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                                </div>
+                              </th>
+                              <th className="py-2.5 px-3">Class</th>
+                              <th
+                                onClick={() => handleDbSort('eventLabel')}
+                                className="py-2.5 px-3 cursor-pointer hover:text-slate-900 select-none"
+                              >
+                                <div className="inline-flex items-center gap-1">
+                                  <span>Event</span>
+                                  <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                                </div>
+                              </th>
+                              <th
+                                onClick={() => handleDbSort('time')}
+                                className="py-2.5 px-3 cursor-pointer hover:text-slate-900 select-none"
+                              >
+                                <div className="inline-flex items-center gap-1">
+                                  <span>Time</span>
+                                  <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                                </div>
+                              </th>
+                              <th
+                                onClick={() => handleDbSort('competition')}
+                                className="py-2.5 px-3 cursor-pointer hover:text-slate-900 select-none"
+                              >
+                                <div className="inline-flex items-center gap-1">
+                                  <span>Competition</span>
+                                  <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                                </div>
+                              </th>
+                              <th
+                                onClick={() => handleDbSort('date')}
+                                className="py-2.5 px-3 cursor-pointer hover:text-slate-900 select-none"
+                              >
+                                <div className="inline-flex items-center gap-1">
+                                  <span>Date</span>
+                                  <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                                </div>
+                              </th>
+                              <th
+                                onClick={() => handleDbSort('type')}
+                                className="py-2.5 px-3 cursor-pointer hover:text-slate-900 select-none"
+                              >
+                                <div className="inline-flex items-center gap-1">
+                                  <span>Type</span>
+                                  <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                                </div>
+                              </th>
+                              <th className="py-2.5 px-3 text-center w-24">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {paginatedDbRecords.map((r) => {
+                              const isChecked = selectedDbIds.has(r.id);
+                              const isEditingRow = editingDbRowId === r.id;
+
+                              if (isEditingRow) {
+                                return (
+                                  <tr key={r.id} className="bg-cyan-50/75">
+                                    <td className="py-2 px-3">
+                                      <input
+                                        type="checkbox"
+                                        checked={isChecked}
+                                        onChange={(e) => {
+                                          const checked = e.target.checked;
+                                          setSelectedDbIds((prev) => {
+                                            const next = new Set(prev);
+                                            if (checked) next.add(r.id);
+                                            else next.delete(r.id);
+                                            return next;
+                                          });
+                                        }}
+                                        className="rounded text-cyan-600 cursor-pointer"
+                                      />
+                                    </td>
+                                    <td className="py-2 px-3">
+                                      <input
+                                        type="text"
+                                        list="master-roster-datalist"
+                                        value={editDbDraft.swimmerName}
+                                        onChange={(e) =>
+                                          setEditDbDraft((prev) => ({
+                                            ...prev,
+                                            swimmerName: e.target.value,
+                                          }))
+                                        }
+                                        className="w-full min-w-[140px] px-2 py-1 text-xs font-bold bg-white border border-cyan-300 rounded"
+                                      />
+                                    </td>
+                                    <td className="py-2 px-3">
+                                      <select
+                                        value={editDbDraft.classYear}
+                                        onChange={(e) =>
+                                          setEditDbDraft((prev) => ({
+                                            ...prev,
+                                            classYear: e.target.value,
+                                          }))
+                                        }
+                                        className="px-1.5 py-1 text-xs bg-white border border-cyan-300 rounded"
+                                      >
+                                        <option value="">—</option>
+                                        <option value="FR">FR</option>
+                                        <option value="SO">SO</option>
+                                        <option value="JR">JR</option>
+                                        <option value="SR">SR</option>
+                                        <option value="GR">GR</option>
+                                      </select>
+                                    </td>
+                                    <td className="py-2 px-3">
+                                      <select
+                                        value={editDbDraft.eventLabel}
+                                        onChange={(e) =>
+                                          setEditDbDraft((prev) => ({
+                                            ...prev,
+                                            eventLabel: e.target.value,
+                                          }))
+                                        }
+                                        className="w-full min-w-[165px] px-2 py-1 text-xs bg-white border border-cyan-300 rounded"
+                                      >
+                                        {!CANONICAL_EVENTS.includes(editDbDraft.eventLabel) &&
+                                          editDbDraft.eventLabel && (
+                                            <option value={editDbDraft.eventLabel}>
+                                              {editDbDraft.eventLabel}
+                                            </option>
+                                          )}
+                                        {CANONICAL_EVENTS.map((ev) => (
+                                          <option key={ev} value={ev}>
+                                            {ev}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </td>
+                                    <td className="py-2 px-3">
+                                      <input
+                                        type="text"
+                                        value={editDbDraft.time}
+                                        onChange={(e) =>
+                                          setEditDbDraft((prev) => ({
+                                            ...prev,
+                                            time: e.target.value,
+                                          }))
+                                        }
+                                        className="w-24 px-2 py-1 text-xs font-mono font-bold bg-white border border-cyan-300 rounded"
+                                      />
+                                    </td>
+                                    <td className="py-2 px-3">
+                                      <input
+                                        type="text"
+                                        value={editDbDraft.competition}
+                                        onChange={(e) =>
+                                          setEditDbDraft((prev) => ({
+                                            ...prev,
+                                            competition: e.target.value,
+                                          }))
+                                        }
+                                        className="w-full min-w-[140px] px-2 py-1 text-xs bg-white border border-cyan-300 rounded"
+                                      />
+                                    </td>
+                                    <td className="py-2 px-3">
+                                      <input
+                                        type="date"
+                                        value={editDbDraft.date}
+                                        onChange={(e) =>
+                                          setEditDbDraft((prev) => ({
+                                            ...prev,
+                                            date: e.target.value,
+                                          }))
+                                        }
+                                        className="px-2 py-1 text-xs font-mono bg-white border border-cyan-300 rounded"
+                                      />
+                                    </td>
+                                    <td className="py-2 px-3 text-slate-500 text-[11px]">
+                                      {r.swimType || 'OFFICIAL'}
+                                    </td>
+                                    <td className="py-2 px-3 text-center">
+                                      <div className="inline-flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleSaveDbRecordEdit(r)}
+                                          className="px-2 py-1 rounded text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                                        >
+                                          Save
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setEditingDbRowId(null)}
+                                          className="px-1.5 py-1 rounded text-[11px] font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                                        >
+                                          Cancel
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              }
+
+                              return (
+                                <tr
+                                  key={r.id}
+                                  className={
+                                    isChecked ? 'bg-cyan-50/60' : 'hover:bg-slate-50'
+                                  }
+                                >
+                                  <td className="py-2 px-3">
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      onChange={(e) => {
+                                        const checked = e.target.checked;
+                                        setSelectedDbIds((prev) => {
+                                          const next = new Set(prev);
+                                          if (checked) next.add(r.id);
+                                          else next.delete(r.id);
+                                          return next;
+                                        });
+                                      }}
+                                      className="rounded text-cyan-600 cursor-pointer"
+                                    />
+                                  </td>
+                                  <td className="py-2 px-3 font-bold text-slate-900">
+                                    <button
+                                      type="button"
+                                      onClick={() => openSwimmerProfile(r.swimmerName, r.eventKey)}
+                                      className="text-left hover:text-cyan-700 hover:underline cursor-pointer"
+                                    >
+                                      {r.swimmerName}
+                                    </button>
+                                  </td>
+                                  <td className="py-2 px-3">{r.classYear || '—'}</td>
+                                  <td className="py-2 px-3">{r.eventLabel}</td>
+                                  <td className="py-2 px-3 font-mono font-bold text-cyan-800">
+                                    {r.time}
+                                  </td>
+                                  <td className="py-2 px-3 text-slate-600">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span>{r.competition || '—'}</span>
+                                      {r.round === 'Prelims' && (
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-800">
+                                          Prelims (SF)
+                                        </span>
+                                      )}
+                                      {r.round === 'Time Trial' && (
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700">
+                                          Time Trial (TT)
+                                        </span>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-3 font-mono text-slate-500">
+                                    {r.date || '—'}
+                                  </td>
+                                  <td className="py-2 px-3">
+                                    {r.swimType === 'RELAY_LEADOFF' ||
+                                    r.place === 'R' ||
+                                    r.place === 'LR' ? (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-100 text-cyan-800">
+                                        Relay Lead-Off (R)
+                                      </span>
+                                    ) : r.swimType === 'INTERMEDIATE_SPLIT' || r.place === 'S' ? (
+                                      <span
+                                        title={r.splitContext || 'Intermediate Distance Split'}
+                                        className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900"
+                                      >
+                                        Split (S){r.splitContext ? ` • ${r.splitContext}` : ''}
+                                      </span>
+                                    ) : r.swimType === 'RELAY_WIN' ? (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">
+                                        Relay Win{r.splitContext ? ` • ${r.splitContext}` : ''}
+                                      </span>
+                                    ) : (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                        Official
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-2 px-3 text-center">
+                                    <div className="inline-flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingDbRowId(r.id);
+                                          setEditDbDraft({
+                                            swimmerName: r.swimmerName || '',
+                                            classYear: r.classYear || '',
+                                            eventLabel: r.eventLabel || '',
+                                            time: r.time || '',
+                                            competition: r.competition || '',
+                                            date: normalizeDateIso(r.date || ''),
+                                          });
+                                        }}
+                                        className="px-2 py-1 rounded text-[11px] font-bold text-cyan-700 hover:bg-cyan-50 border border-cyan-200 cursor-pointer"
+                                      >
+                                        Edit
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteDbRecords([r.id])}
+                                        title="Delete this record"
+                                        className="p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <datalist id="master-roster-datalist">
+                        {masterRoster
+                          .slice()
+                          .sort((a, b) => compareByLastName(a.canonicalName, b.canonicalName))
+                          .map((ath) => (
+                            <option key={ath.id} value={ath.canonicalName} />
+                          ))}
+                      </datalist>
+
+                      {/* Pagination Bar */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 text-xs text-slate-600">
+                        <div className="flex items-center gap-2">
+                          <span>
+                            Showing{' '}
+                            <strong>
+                              {(safeDbPage - 1) * dbPageSize + 1}–
+                              {Math.min(safeDbPage * dbPageSize, filteredSortedDbRecords.length)}
+                            </strong>{' '}
+                            of <strong>{filteredSortedDbRecords.length}</strong> records
+                          </span>
+                          <select
+                            value={dbPageSize}
+                            onChange={(e) => {
+                              setDbPageSize(Number(e.target.value));
+                              setDbPage(1);
+                            }}
+                            className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold"
+                          >
+                            <option value={50}>50 / page</option>
+                            <option value={100}>100 / page</option>
+                            <option value={250}>250 / page</option>
+                            <option value={500}>500 / page</option>
+                          </select>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => setDbPage(1)}
+                            disabled={safeDbPage <= 1}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold cursor-pointer"
+                          >
+                            First
+                          </button>
+                          <button
+                            onClick={() => setDbPage((p) => Math.max(1, p - 1))}
+                            disabled={safeDbPage <= 1}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold cursor-pointer"
+                          >
+                            Prev
+                          </button>
+                          <span className="px-3 py-1.5 font-bold text-slate-800">
+                            Page {safeDbPage} of {dbTotalPages}
+                          </span>
+                          <button
+                            onClick={() => setDbPage((p) => Math.min(dbTotalPages, p + 1))}
+                            disabled={safeDbPage >= dbTotalPages}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold cursor-pointer"
+                          >
+                            Next
+                          </button>
+                          <button
+                            onClick={() => setDbPage(dbTotalPages)}
+                            disabled={safeDbPage >= dbTotalPages}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold cursor-pointer"
+                          >
+                            Last
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        
         {/* ==================================================================== */}
         {/* SECTION 2: PROGRAM RECORD BOOK & ALL-TIME TOP-10                     */}
         {/* ==================================================================== */}
