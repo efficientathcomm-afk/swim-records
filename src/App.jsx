@@ -2,7 +2,6 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Upload,
   Trophy,
-  Users,
   Timer,
   Sparkles,
   ChevronDown,
@@ -9902,8 +9901,8 @@ export default function App() {
                                     </span>
 
                                     {/* Women's Live Score Pill */}
-                                    <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-rose-950/60 border border-rose-500/40">
-                                      <span className="text-[10px] font-black uppercase tracking-wider text-rose-300">
+                                    <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-orange-950/60 border border-orange-500/40">
+                                      <span className="text-[10px] font-black uppercase tracking-wider text-orange-300">
                                         Women
                                       </span>
                                       {liveMeetTracker.teamScores
@@ -9915,7 +9914,7 @@ export default function App() {
                                             className="inline-flex items-center gap-1 font-mono"
                                           >
                                             {idx > 0 && (
-                                              <span className="text-rose-400/60 mx-0.5">•</span>
+                                              <span className="text-orange-400/60 mx-0.5">•</span>
                                             )}
                                             <span
                                               className="w-2 h-2 rounded-full"
@@ -12146,8 +12145,8 @@ export default function App() {
                           {/* Simulated Score Summary (Women & Men Highlighted, Combined Secondary) */}
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                             {simGenderView !== 'Men' && (
-                              <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50/40 space-y-2">
-                                <div className="text-[11px] font-extrabold uppercase tracking-wider text-rose-800">
+                              <div className="p-3.5 rounded-xl border border-orange-200 bg-orange-50/40 space-y-2">
+                                <div className="text-[11px] font-extrabold uppercase tracking-wider text-orange-800">
                                   Women&apos;s Projected Score
                                 </div>
                                 <div className="space-y-1.5">
