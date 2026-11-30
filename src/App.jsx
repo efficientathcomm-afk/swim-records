@@ -1659,6 +1659,7 @@ export default function App() {
   const [sortConfig, setSortConfig] = useState({ key: 'eventNumber', direction: 'asc' });
   const [expandedRows, setExpandedRows] = useState(new Set());
   const [copiedRecap, setCopiedRecap] = useState(false);
+  const [recapGenderFilter, setRecapGenderFilter] = useState('ALL'); // 'ALL' | 'Women' | 'Men'
 
   // Historical Database, Master Roster, Master Competitions, & Master Events State
   const [historicalRecords, setHistoricalRecords] = useState(() => {
@@ -16343,26 +16344,48 @@ export default function App() {
 
                   {/* Copyable SID Post-Meet Recap */}
                   <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 flex flex-col">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                       <h3 className="text-base font-extrabold text-slate-900">
                         SID Post-Meet Recap Notes
                       </h3>
-                      <button
-                        onClick={handleCopyRecap}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer"
-                      >
-                        {copiedRecap ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
-                            Copied!
-                          </>
-                        ) : (
-                          <>
-                            <ClipboardCopy className="w-3.5 h-3.5 text-cyan-400" />
-                            Copy Recap
-                          </>
-                        )}
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex bg-slate-100 p-0.5 rounded-lg text-xs font-bold">
+                          {[
+                            { id: 'ALL', label: 'Combined' },
+                            { id: 'Women', label: 'Women' },
+                            { id: 'Men', label: 'Men' },
+                          ].map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setRecapGenderFilter(opt.id)}
+                              className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                                recapGenderFilter === opt.id
+                                  ? 'bg-white text-slate-900 shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          onClick={handleCopyRecap}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer"
+                        >
+                          {copiedRecap ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-400" />
+                              Copied!
+                            </>
+                          ) : (
+                            <>
+                              <ClipboardCopy className="w-3.5 h-3.5 text-cyan-400" />
+                              Copy Recap
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
 
                     {/* Optional Away & Home Logos + Standalone Web Recap (.HTML) Export */}
