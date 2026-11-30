@@ -7485,7 +7485,7 @@ export default function App() {
                 Swim Meet Command Center
               </h1>
               <p className="text-[11px] text-slate-400 hidden sm:block">
-                Program Records • Roster Reconciliation • SDIF/CL2 Analytics
+                Program History and Records • CL2 Pre and Post Meet Analytics
               </p>
             </div>
           </div>
