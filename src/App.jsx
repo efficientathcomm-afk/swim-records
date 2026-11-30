@@ -1754,6 +1754,7 @@ export default function App() {
   const [dbPageSize, setDbPageSize] = useState(100);
   const [selectedDbIds, setSelectedDbIds] = useState(new Set());
   const [pendingDbDeleteIds, setPendingDbDeleteIds] = useState(null);
+  const [showDbDuplicateScanner, setShowDbDuplicateScanner] = useState(false);
   const [editingDbRowId, setEditingDbRowId] = useState(null);
   const [editDbDraft, setEditDbDraft] = useState({
     swimmerName: '',
@@ -5054,6 +5055,81 @@ export default function App() {
     }));
     setDbPage(1);
   };
+
+  // Detect Exact Duplicates & Near-Match Conflicts (same athlete + event + time within ±2 days)
+  const duplicateDbClusters = useMemo(() => {
+    if (!historicalRecords || historicalRecords.length < 2) return [];
+
+    const byKey = new Map();
+    historicalRecords.forEach((rec) => {
+      const m = resolveMasterAthlete(rec.swimmerName);
+      const swKey = normalizeSwimmerKey(m ? m.canonicalName : rec.swimmerName);
+      const evKey = rec.eventKey || normalizeEventKey(rec.eventLabel);
+      const secVal = Number(rec.seconds);
+      if (!swKey || !evKey || !Number.isFinite(secVal)) return;
+      const bucketKey = `${swKey}|${evKey}|${secVal.toFixed(2)}`;
+      if (!byKey.has(bucketKey)) byKey.set(bucketKey, []);
+      byKey.get(bucketKey).push(rec);
+    });
+
+    const clusters = [];
+    const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
+
+    byKey.forEach((group, bucketKey) => {
+      if (group.length < 2) return;
+      const sorted = group
+        .slice()
+        .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+
+      let currentCluster = [sorted[0]];
+      for (let i = 1; i < sorted.length; i++) {
+        const prev = currentCluster[currentCluster.length - 1];
+        const cur = sorted[i];
+        const prevDate = prev.dateObj || parseFlexibleDate(prev.date);
+        const curDate = cur.dateObj || parseFlexibleDate(cur.date);
+
+        let withinWindow = false;
+        if (prevDate && curDate) {
+          withinWindow = Math.abs(curDate.getTime() - prevDate.getTime()) <= TWO_DAYS_MS;
+        } else if ((prev.date || '') === (cur.date || '')) {
+          withinWindow = true;
+        }
+
+        if (withinWindow) {
+          currentCluster.push(cur);
+        } else {
+          if (currentCluster.length >= 2) clusters.push(currentCluster);
+          currentCluster = [cur];
+        }
+      }
+      if (currentCluster.length >= 2) clusters.push(currentCluster);
+    });
+
+    return clusters
+      .map((recs, idx) => {
+        const signatures = new Set(
+          recs.map(
+            (r) =>
+              `${normalizeDateIso(r.date)}|${normalizeCompKey(r.competition)}|${
+                r.round || 'Finals'
+              }|${String(r.place || '').toUpperCase()}|${r.swimType || 'OFFICIAL'}`
+          )
+        );
+        const isExactDuplicate = signatures.size < recs.length;
+        return {
+          id: `dup-cluster-${idx}-${recs[0].id}`,
+          swimmerName: recs[0].swimmerName,
+          eventLabel: recs[0].eventLabel,
+          time: recs[0].time,
+          records: recs,
+          isExactDuplicate,
+        };
+      })
+      .sort((a, b) => {
+        if (a.isExactDuplicate !== b.isExactDuplicate) return a.isExactDuplicate ? -1 : 1;
+        return compareByLastName(a.swimmerName, b.swimmerName);
+      });
+  }, [historicalRecords, masterRoster]);
 
   // All-Time Career Wins Leaderboard (Individual + Relay Finals Wins, optional Competition filter)
   const allTimeWinsLeaderboard = useMemo(() => {
@@ -8650,6 +8726,24 @@ export default function App() {
                       {historicalRecords.length > 0 && (
                         <>
                           <button
+                            type="button"
+                            onClick={() => setShowDbDuplicateScanner((prev) => !prev)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                              showDbDuplicateScanner
+                                ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                                : duplicateDbClusters.length > 0
+                                ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                                : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
+                            }`}
+                          >
+                            <AlertCircle className="w-3.5 h-3.5" />
+                            <span>
+                              {showDbDuplicateScanner
+                                ? 'Hide Duplicate Scanner'
+                                : `Find Duplicates (${duplicateDbClusters.length})`}
+                            </span>
+                          </button>
+                          <button
                             onClick={handleExportMasterCsv}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer"
                           >
@@ -8670,6 +8764,162 @@ export default function App() {
                       )}
                     </div>
                   </div>
+
+                  {/* Duplicate & Conflict Scanner Panel */}
+                  {showDbDuplicateScanner && historicalRecords.length > 0 && (
+                    <div className="bg-amber-50/75 border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-extrabold text-amber-950 flex items-center gap-1.5">
+                            <AlertCircle className="w-4 h-4 text-amber-700" />
+                            Duplicate &amp; Near-Match Cleanup ({duplicateDbClusters.length} Cluster
+                            {duplicateDbClusters.length === 1 ? '' : 's'})
+                          </h3>
+                          <p className="text-xs text-amber-800 mt-0.5">
+                            Groups swims sharing the same athlete, event, and time within ±2 days
+                            (catching re-imports, multi-day date shifts, or competition aliases).
+                          </p>
+                        </div>
+
+                        {duplicateDbClusters.some((c) => c.isExactDuplicate) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const extraIds = [];
+                              duplicateDbClusters.forEach((c) => {
+                                if (c.isExactDuplicate && c.records.length > 1) {
+                                  c.records.slice(1).forEach((r) => extraIds.push(r.id));
+                                }
+                              });
+                              if (extraIds.length > 0) setPendingDbDeleteIds(extraIds);
+                            }}
+                            className="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-amber-700 hover:bg-amber-600 text-white shadow-2xs transition cursor-pointer"
+                          >
+                            Stage Exact Duplicate Removals (
+                            {duplicateDbClusters.reduce(
+                              (acc, c) =>
+                                acc + (c.isExactDuplicate ? Math.max(0, c.records.length - 1) : 0),
+                              0
+                            )}
+                            )
+                          </button>
+                        )}
+                      </div>
+
+                      {duplicateDbClusters.length === 0 ? (
+                        <div className="bg-white border border-amber-200/80 rounded-xl p-6 text-center text-xs text-emerald-800 font-semibold flex items-center justify-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          <span>
+                            No duplicate or conflicting time clusters found in your database!
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="space-y-3 max-h-[440px] overflow-y-auto pr-1">
+                          {duplicateDbClusters.map((cluster) => (
+                            <div
+                              key={cluster.id}
+                              className="bg-white border border-amber-200 rounded-xl overflow-hidden shadow-2xs"
+                            >
+                              <div className="px-4 py-2.5 bg-amber-100/70 border-b border-amber-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-extrabold text-slate-900">
+                                    {cluster.swimmerName}
+                                  </span>
+                                  <span className="text-slate-600">• {cluster.eventLabel}</span>
+                                  <span className="font-mono font-extrabold text-cyan-900">
+                                    ({cluster.time})
+                                  </span>
+                                </div>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
+                                    cluster.isExactDuplicate
+                                      ? 'bg-rose-100 text-rose-800 border border-rose-300'
+                                      : 'bg-amber-200 text-amber-950'
+                                  }`}
+                                >
+                                  {cluster.isExactDuplicate
+                                    ? `Exact Duplicate (${cluster.records.length}×)`
+                                    : `Near-Match Conflict (${cluster.records.length}×)`}
+                                </span>
+                              </div>
+
+                              <div className="divide-y divide-slate-100">
+                                {cluster.records.map((rec) => {
+                                  const placeUp = String(rec.place || '').toUpperCase();
+                                  const typeBadge =
+                                    rec.swimType === 'RELAY_LEADOFF' || placeUp === 'R'
+                                      ? 'Relay Lead-Off (R)'
+                                      : rec.swimType === 'INTERMEDIATE_SPLIT' || placeUp === 'S'
+                                      ? 'Split (S)'
+                                      : rec.swimType === 'RELAY_WIN'
+                                      ? 'Relay Win'
+                                      : rec.swimType === 'RELAY_TEAM'
+                                      ? 'Relay Result'
+                                      : 'Official';
+
+                                  return (
+                                    <div
+                                      key={rec.id}
+                                      className="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs hover:bg-slate-50"
+                                    >
+                                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                        <span className="font-mono font-bold text-slate-800">
+                                          {formatDisplayDateMDY(rec.date)}
+                                        </span>
+                                        <span className="font-semibold text-slate-700">
+                                          {rec.competition || '—'}
+                                        </span>
+                                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">
+                                          {rec.round || 'Finals'}
+                                        </span>
+                                        {rec.place && (
+                                          <span className="px-2 py-0.5 rounded bg-cyan-50 text-cyan-800 font-bold text-[10px]">
+                                            Place: #{rec.place}
+                                          </span>
+                                        )}
+                                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-bold text-[10px]">
+                                          {typeBadge}
+                                        </span>
+                                        {rec.classYear && (
+                                          <span className="text-[11px] text-slate-500">
+                                            Class: {rec.classYear}
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      <div className="flex items-center gap-2 shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const others = cluster.records
+                                              .filter((r) => r.id !== rec.id)
+                                              .map((r) => r.id);
+                                            if (others.length > 0) {
+                                              handleDeleteDbRecords(others);
+                                            }
+                                          }}
+                                          className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer"
+                                        >
+                                          Keep Only This
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteDbRecords([rec.id])}
+                                          className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition cursor-pointer"
+                                        >
+                                          Delete
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Multi-Field Filter Bar */}
                   {historicalRecords.length > 0 && (
