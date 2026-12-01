@@ -1868,6 +1868,7 @@ export default function App() {
   const [simGenderView, setSimGenderView] = useState('ALL'); // 'ALL' | 'Women' | 'Men'
   const [simCustomOrders, setSimCustomOrders] = useState({}); // { [eventKey]: string[] of entry ids }
   const [simScratchedIds, setSimScratchedIds] = useState(new Set());
+  const [liveMeetPlaceOverrides, setLiveMeetPlaceOverrides] = useState({}); // { [entry.id]: '1'..'8' | 'DQ' }
 
   const [profileSwimmerName, setProfileSwimmerName] = useState(null);
   const [profileChartEventKey, setProfileChartEventKey] = useState('');
