@@ -1814,6 +1814,7 @@ export default function App() {
   });
   const [selectedHeatEventLabel, setSelectedHeatEventLabel] = useState('');
   const [selectedHeatNum, setSelectedHeatNum] = useState('ALL');
+  const [isHeatSheetFullscreen, setIsHeatSheetFullscreen] = useState(false);
   const [broadcastGraphicTheme, setBroadcastGraphicTheme] = useState('slate');
   const [selectedPngHeaderMarks, setSelectedPngHeaderMarks] = useState(new Set(['PROGRAM_RECORD']));
   const [isExportingAllGraphics, setIsExportingAllGraphics] = useState(false);
