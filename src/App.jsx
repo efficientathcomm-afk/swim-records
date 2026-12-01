@@ -7466,6 +7466,155 @@ export default function App() {
     [masterRoster]
   );
 
+  const currentSeasonInfo = useMemo(() => {
+    const start = getCurrentSeasonStart();
+    const startYr = start.getFullYear();
+    const endShort = String(startYr + 1).slice(-2);
+    return {
+      start,
+      label: `${startYr}–${endShort}`,
+      isCurrentSeasonDate: (rawDate, dateObj = null) => {
+        const d = dateObj || parseFlexibleDate(rawDate);
+        return Boolean(d && d >= start);
+      },
+    };
+  }, []);
+
+  // Live Running Dual-Meet Team Scores & Earlier-Event Finishes (Official .CL2 + 1-Tap Place Overrides)
+  const liveMeetTracker = useMemo(() => {
+    if (!parsedData) {
+      return {
+        teamScores: [],
+        liveTapCount: 0,
+        earlierFinishesBySwimmer: new Map(),
+      };
+    }
+
+    const indPtsTable = simScoringFormat === 'DUAL_6' ? [6, 4, 3, 2, 1] : [9, 4, 3, 2, 1];
+    const relPtsTable = simScoringFormat === 'DUAL_6' ? [8, 4, 2] : [11, 4, 2];
+
+    const scoreMap = new Map();
+    parsedData.teams.forEach((t) => {
+      scoreMap.set(t.code, {
+        code: t.code,
+        name: t.name,
+        women: 0,
+        men: 0,
+        total: 0,
+      });
+    });
+
+    const addPts = (teamCode, gender, pts) => {
+      if (!pts || pts <= 0) return;
+      if (!scoreMap.has(teamCode)) {
+        scoreMap.set(teamCode, { code: teamCode, name: teamCode, women: 0, men: 0, total: 0 });
+      }
+      const obj = scoreMap.get(teamCode);
+      if (gender === 'Women') obj.women += pts;
+      else if (gender === 'Men') obj.men += pts;
+      obj.total += pts;
+    };
+
+    const earlierFinishesBySwimmer = new Map();
+    const recordEarlierFinish = (swKey, eventNum, eventLabel, placeNum) => {
+      if (!swKey || placeNum < 1 || placeNum > 3) return;
+      if (!earlierFinishesBySwimmer.has(swKey)) {
+        earlierFinishesBySwimmer.set(swKey, []);
+      }
+      earlierFinishesBySwimmer.get(swKey).push({
+        eventNumber: Number(eventNum) || 999,
+        eventLabel,
+        place: placeNum,
+      });
+    };
+
+    const getEffectivePlace = (entry) => {
+      if (entry.isDq) return 'DQ';
+      if (typeof entry.place === 'number' && entry.place > 0) return String(entry.place);
+      return liveMeetPlaceOverrides[entry.id] || '';
+    };
+
+    const eventBuckets = new Map();
+    const pushBucketEntry = (entry, isRelay) => {
+      if (entry.isExhibition || entry.isTimeTrial || entry.isSwimOff) return;
+      const effPlace = getEffectivePlace(entry);
+      if (!effPlace) return;
+
+      const k = `${entry.eventNumber}|${entry.eventLabel}`;
+      if (!eventBuckets.has(k)) {
+        eventBuckets.set(k, {
+          eventNumber: Number(entry.eventNumber) || 999,
+          eventLabel: entry.eventLabel,
+          gender: entry.genderLabel,
+          isRelay,
+          items: [],
+        });
+      }
+      eventBuckets.get(k).items.push({ entry, effPlace });
+    };
+
+    parsedData.individualResults.forEach((r) => pushBucketEntry(r, false));
+    parsedData.relayResults.forEach((r) => pushBucketEntry(r, true));
+
+    eventBuckets.forEach((bucket) => {
+      const hasOfficialPts = bucket.items.some((it) => Number(it.entry.points) > 0);
+      if (hasOfficialPts) {
+        bucket.items.forEach(({ entry, effPlace }) => {
+          addPts(entry.teamCode, bucket.gender, Number(entry.points) || 0);
+          const pNum = parseInt(effPlace, 10);
+          if (!bucket.isRelay && !Number.isNaN(pNum)) {
+            const disp = formatSwimmerDisplay(entry.swimmerName, entry.preferredFirst);
+            const m = resolveMasterAthlete(disp);
+            recordEarlierFinish(
+              normalizeSwimmerKey(m ? m.canonicalName : disp),
+              bucket.eventNumber,
+              bucket.eventLabel,
+              pNum
+            );
+          }
+        });
+        return;
+      }
+
+      // Score from live-tapped or placed entries using dual-meet scoring rules
+      const validPlaced = bucket.items
+        .filter((it) => /^\d+$/.test(it.effPlace))
+        .map((it) => ({ ...it, placeNum: parseInt(it.effPlace, 10) }))
+        .sort((a, b) => a.placeNum - b.placeNum);
+
+      const maxPerTeam = bucket.isRelay ? 2 : 3;
+      const ptsScale = bucket.isRelay ? relPtsTable : indPtsTable;
+      const teamCounts = new Map();
+      let slotIdx = 0;
+
+      validPlaced.forEach(({ entry, placeNum }) => {
+        if (!bucket.isRelay) {
+          const disp = formatSwimmerDisplay(entry.swimmerName, entry.preferredFirst);
+          const m = resolveMasterAthlete(disp);
+          recordEarlierFinish(
+            normalizeSwimmerKey(m ? m.canonicalName : disp),
+            bucket.eventNumber,
+            bucket.eventLabel,
+            placeNum
+          );
+        }
+
+        const cnt = teamCounts.get(entry.teamCode) || 0;
+        if (cnt < maxPerTeam && slotIdx < ptsScale.length) {
+          addPts(entry.teamCode, bucket.gender, ptsScale[slotIdx]);
+          teamCounts.set(entry.teamCode, cnt + 1);
+          slotIdx += 1;
+        }
+      });
+    });
+
+    return {
+      teamScores: Array.from(scoreMap.values()).sort((a, b) => b.total - a.total),
+      liveTapCount: Object.keys(liveMeetPlaceOverrides).length,
+      earlierFinishesBySwimmer,
+    };
+  }, [parsedData, liveMeetPlaceOverrides, simScoringFormat, masterRoster]);
+  
   // ============================================================================
   // RENDER
   // ============================================================================
