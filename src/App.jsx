@@ -10649,7 +10649,13 @@ export default function App() {
 
               {/* SUB-TAB 1: HEAT SHEET (LANES 1-8) + TEAM HEX COLOR SETUP */}
               {inMeetSubTab === 'heatsheet' && (
-                <div className="p-5 sm:p-6 space-y-5">
+                <div
+                  className={
+                    isHeatSheetFullscreen
+                      ? 'fixed inset-0 z-50 bg-white overflow-y-auto p-4 sm:p-6 space-y-4'
+                      : 'p-5 sm:p-6 space-y-5'
+                  }
+                >
                   {!parsedData ? (
                     <div className="text-center py-10 space-y-3 border border-dashed border-slate-200 rounded-xl">
                       <p className="text-sm text-slate-600">
@@ -10667,43 +10673,45 @@ export default function App() {
                     </div>
                   ) : (
                     <>
-                      {/* Team Hex Color Bar (Pre-Meet / Multi-Team Setup) */}
-                      <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                            Team Color Coding (Lane End-Bars)
-                          </span>
-                          <span className="text-[11px] text-slate-500">
-                            Pick a color or enter a hex code per team
-                          </span>
+                      {/* Team Hex Color Bar (Pre-Meet / Multi-Team Setup — hidden in Full Screen) */}
+                      {!isHeatSheetFullscreen && (
+                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                              Team Color Coding (Lane End-Bars)
+                            </span>
+                            <span className="text-[11px] text-slate-500">
+                              Pick a color or enter a hex code per team
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-3">
+                            {parsedData.teams.map((t) => {
+                              const hex = getTeamHexColor(t.code, t.name);
+                              return (
+                                <div
+                                  key={t.code}
+                                  className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs"
+                                >
+                                  <input
+                                    type="color"
+                                    value={hex.startsWith('#') && hex.length === 7 ? hex : '#0284c7'}
+                                    onChange={(e) => handleSetTeamHexColor(t.code, e.target.value)}
+                                    className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent p-0"
+                                  />
+                                  <span className="font-bold text-slate-800">{t.name}</span>
+                                  <input
+                                    type="text"
+                                    value={hex}
+                                    onChange={(e) => handleSetTeamHexColor(t.code, e.target.value)}
+                                    maxLength={7}
+                                    className="w-16 font-mono text-[11px] px-1.5 py-0.5 bg-slate-50 border border-slate-200 rounded"
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
-                        <div className="flex flex-wrap gap-3">
-                          {parsedData.teams.map((t) => {
-                            const hex = getTeamHexColor(t.code, t.name);
-                            return (
-                              <div
-                                key={t.code}
-                                className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs"
-                              >
-                                <input
-                                  type="color"
-                                  value={hex.startsWith('#') && hex.length === 7 ? hex : '#0284c7'}
-                                  onChange={(e) => handleSetTeamHexColor(t.code, e.target.value)}
-                                  className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent p-0"
-                                />
-                                <span className="font-bold text-slate-800">{t.name}</span>
-                                <input
-                                  type="text"
-                                  value={hex}
-                                  onChange={(e) => handleSetTeamHexColor(t.code, e.target.value)}
-                                  maxLength={7}
-                                  className="w-16 font-mono text-[11px] px-1.5 py-0.5 bg-slate-50 border border-slate-200 rounded"
-                                />
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
+                      )}
 
                       {(() => {
                         const eventOptionMap = new Map();
@@ -10726,12 +10734,19 @@ export default function App() {
                           }
                         });
                         const eventOptions = Array.from(eventOptionMap.values()).sort(
-                          (a, b) => a.num - b.num
+                          (a, b) => Number(a.num) - Number(b.num)
                         );
-                        const activeEventObj =
-                          eventOptions.find((e) => e.label === selectedHeatEventLabel) ||
-                          eventOptions[0] ||
-                          null;
+                        const activeEventIdx = Math.max(
+                          0,
+                          eventOptions.findIndex((e) => e.label === selectedHeatEventLabel)
+                        );
+                        const activeEventObj = eventOptions[activeEventIdx] || null;
+                        const prevEventObj =
+                          activeEventIdx > 0 ? eventOptions[activeEventIdx - 1] : null;
+                        const nextEventObj =
+                          activeEventIdx < eventOptions.length - 1
+                            ? eventOptions[activeEventIdx + 1]
+                            : null;
                         const activeEventLabel = activeEventObj?.label || '';
                         const isRelayEvent = Boolean(activeEventObj?.isRelay);
 
@@ -10748,6 +10763,15 @@ export default function App() {
                           selectedHeatNum !== 'ALL' && availableHeats.includes(selectedHeatNum)
                             ? selectedHeatNum
                             : availableHeats[0] || 'ALL';
+                        const activeHeatIdx = availableHeats.findIndex(
+                          (h) => String(h) === String(effectiveHeat)
+                        );
+                        const prevHeatVal =
+                          activeHeatIdx > 0 ? availableHeats[activeHeatIdx - 1] : null;
+                        const nextHeatVal =
+                          activeHeatIdx >= 0 && activeHeatIdx < availableHeats.length - 1
+                            ? availableHeats[activeHeatIdx + 1]
+                            : null;
 
                         const heatSwims =
                           effectiveHeat === 'ALL'
@@ -10799,177 +10823,355 @@ export default function App() {
 
                         return (
                           <div className="space-y-4">
-                            {/* Event & Heat Selector + Broadcast Graphics Export */}
-                            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                              <div className="flex flex-wrap items-center gap-3">
-                                <select
-                                  value={activeEventLabel}
-                                  onChange={(e) => {
-                                    setSelectedHeatEventLabel(e.target.value);
-                                    setSelectedHeatNum('ALL');
-                                  }}
-                                  className="px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                                >
-                                  {eventOptions.map((ev) => (
-                                    <option key={ev.label} value={ev.label}>
-                                      #{ev.num} — {ev.label}
-                                    </option>
-                                  ))}
-                                </select>
-
-                                {availableHeats.length > 0 && (
-                                  <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl">
-                                    {availableHeats.map((h) => (
-                                      <button
-                                        key={h}
-                                        type="button"
-                                        onClick={() => setSelectedHeatNum(h)}
-                                        className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
-                                          String(effectiveHeat) === String(h)
-                                            ? 'bg-white text-indigo-700 shadow-xs'
-                                            : 'text-slate-600 hover:text-slate-900'
-                                        }`}
-                                      >
-                                        Heat {h}
-                                      </button>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-
-                              {/* Broadcast 1920x1080 PNG Graphics Export Controls */}
-                              <div className="flex flex-wrap items-center gap-2 bg-slate-900 text-white px-3 py-2 rounded-xl">
-                                <div className="flex bg-slate-800 p-0.5 rounded-lg text-[11px] font-bold">
+                            {/* Tablet-Friendly Event & Heat Stepper Bar + Full-Screen Toggle */}
+                            <div className="bg-slate-900 text-white rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-sm">
+                              <div className="flex flex-wrap items-stretch justify-between gap-2.5">
+                                {/* Prev / Event Selector / Next */}
+                                <div className="flex items-stretch gap-2 flex-1 min-w-[260px]">
                                   <button
                                     type="button"
-                                    onClick={() => setBroadcastGraphicTheme('slate')}
-                                    className={`px-2 py-1 rounded-md transition cursor-pointer ${
-                                      broadcastGraphicTheme === 'slate'
-                                        ? 'bg-cyan-600 text-white'
-                                        : 'text-slate-300 hover:text-white'
-                                    }`}
+                                    disabled={!prevEventObj}
+                                    onClick={() => {
+                                      if (!prevEventObj) return;
+                                      setSelectedHeatEventLabel(prevEventObj.label);
+                                      setSelectedHeatNum('ALL');
+                                    }}
+                                    title={prevEventObj ? `Previous Event: #${prevEventObj.num} ${prevEventObj.label}` : 'First Event'}
+                                    className="min-h-[48px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-[0.99] disabled:opacity-35 text-sm font-extrabold flex items-center gap-1.5 border border-slate-700 transition cursor-pointer shrink-0"
                                   >
-                                    Full Slate
+                                    <span>←</span>
+                                    <span className="hidden sm:inline">Event</span>
                                   </button>
+
+                                  <select
+                                    value={activeEventLabel}
+                                    onChange={(e) => {
+                                      setSelectedHeatEventLabel(e.target.value);
+                                      setSelectedHeatNum('ALL');
+                                    }}
+                                    className="flex-1 min-w-0 min-h-[48px] px-3.5 py-2 text-sm font-extrabold bg-slate-800 text-white border border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-400 cursor-pointer"
+                                  >
+                                    {eventOptions.map((ev) => (
+                                      <option key={ev.label} value={ev.label}>
+                                        #{ev.num} — {ev.label}
+                                      </option>
+                                    ))}
+                                  </select>
+
                                   <button
                                     type="button"
-                                    onClick={() => setBroadcastGraphicTheme('transparent')}
-                                    className={`px-2 py-1 rounded-md transition cursor-pointer ${
-                                      broadcastGraphicTheme === 'transparent'
-                                        ? 'bg-cyan-600 text-white'
-                                        : 'text-slate-300 hover:text-white'
-                                    }`}
+                                    disabled={!nextEventObj}
+                                    onClick={() => {
+                                      if (!nextEventObj) return;
+                                      setSelectedHeatEventLabel(nextEventObj.label);
+                                      setSelectedHeatNum('ALL');
+                                    }}
+                                    title={nextEventObj ? `Next Event: #${nextEventObj.num} ${nextEventObj.label}` : 'Last Event'}
+                                    className="min-h-[48px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] disabled:opacity-35 text-sm font-extrabold flex items-center gap-1.5 transition cursor-pointer shrink-0"
                                   >
-                                    Transparent Key
+                                    <span className="hidden sm:inline">Event</span>
+                                    <span>→</span>
                                   </button>
                                 </div>
 
-                                <button
-                                  type="button"
-                                  disabled={!activeEventObj}
-                                  onClick={() => {
-                                    if (!activeEventObj) return;
-                                    const hVal = effectiveHeat === 'ALL' ? '1' : effectiveHeat;
-                                    const safeEv = activeEventObj.label
-                                      .replace(/[^a-z0-9]+/gi, '_')
-                                      .replace(/^_|_$/g, '');
-                                    const evPad = String(activeEventObj.num).padStart(2, '0');
-                                    const dataUrl = renderBroadcastHeatGraphicPng(
-                                      activeEventObj,
-                                      hVal,
-                                      laneMap,
-                                      broadcastGraphicTheme,
-                                      selectedPngHeaderMarks
-                                    );
-                                    triggerPngDownload(
-                                      dataUrl,
-                                      `Ev${evPad}_${safeEv}_Heat${hVal}.png`
-                                    );
-                                  }}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition cursor-pointer"
-                                >
-                                  <Download className="w-3.5 h-3.5" />
-                                  <span>Export Heat PNG</span>
-                                </button>
+                                {/* Prev Heat / Heat Pills / Next Heat + Full Screen Toggle */}
+                                <div className="flex flex-wrap items-stretch gap-2">
+                                  {availableHeats.length > 0 && (
+                                    <div className="flex items-stretch gap-1.5 bg-slate-800/90 p-1 rounded-xl border border-slate-700">
+                                      <button
+                                        type="button"
+                                        disabled={!prevHeatVal}
+                                        onClick={() => prevHeatVal && setSelectedHeatNum(prevHeatVal)}
+                                        title="Previous Heat"
+                                        className="min-h-[40px] px-3.5 rounded-lg bg-slate-700 hover:bg-slate-600 disabled:opacity-35 text-sm font-extrabold transition cursor-pointer"
+                                      >
+                                        ← Heat
+                                      </button>
+                                      {availableHeats.map((h) => (
+                                        <button
+                                          key={h}
+                                          type="button"
+                                          onClick={() => setSelectedHeatNum(h)}
+                                          className={`min-h-[40px] min-w-[48px] px-3.5 rounded-lg text-sm font-extrabold transition cursor-pointer ${
+                                            String(effectiveHeat) === String(h)
+                                              ? 'bg-cyan-400 text-slate-950 shadow-xs'
+                                              : 'text-slate-300 hover:bg-slate-700 hover:text-white'
+                                          }`}
+                                        >
+                                          Heat {h}
+                                        </button>
+                                      ))}
+                                      <button
+                                        type="button"
+                                        disabled={!nextHeatVal}
+                                        onClick={() => nextHeatVal && setSelectedHeatNum(nextHeatVal)}
+                                        title="Next Heat"
+                                        className="min-h-[40px] px-3.5 rounded-lg bg-slate-700 hover:bg-slate-600 disabled:opacity-35 text-sm font-extrabold transition cursor-pointer"
+                                      >
+                                        Heat →
+                                      </button>
+                                    </div>
+                                  )}
 
-                                <button
-                                  type="button"
-                                  disabled={isExportingAllGraphics}
-                                  onClick={handleExportAllMeetGraphics}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white transition cursor-pointer"
-                                >
-                                  <Layers className="w-3.5 h-3.5" />
-                                  <span>
-                                    {isExportingAllGraphics
-                                      ? 'Exporting...'
-                                      : 'Export All Heats (1080p)'}
-                                  </span>
-                                </button>
-                              </div>
-                            </div>
-
-                            {/* Broadcast PNG Header Standards & Records Checkboxes */}
-                            <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-                              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
-                                PNG Header Callouts:
-                              </span>
-                              {[
-                                {
-                                  key: 'PROGRAM_RECORD',
-                                  label: schoolRecordMark
-                                    ? `Program Record (${schoolRecordMark.time})`
-                                    : 'Program Record',
-                                  disabled: !schoolRecordMark,
-                                },
-                                ...(!isRelayEvent
-                                  ? [
-                                      {
-                                        key: 'FRESHMAN_RECORD',
-                                        label: freshmanRecordMark
-                                          ? `Freshman Record (${freshmanRecordMark.time})`
-                                          : 'Freshman Record',
-                                        disabled: !freshmanRecordMark,
-                                      },
-                                    ]
-                                  : []),
-                                ...matchingStandards.map((std) => ({
-                                  key: `STD_${std.id}`,
-                                  label: `${std.label} (${std.time}${
-                                    std.holder ? ` — ${std.holder}` : ''
-                                  })`,
-                                  disabled: false,
-                                })),
-                              ].map((chk) => {
-                                const checked = selectedPngHeaderMarks.has(chk.key);
-                                return (
-                                  <label
-                                    key={chk.key}
-                                    className={`inline-flex items-center gap-1.5 font-semibold select-none ${
-                                      chk.disabled
-                                        ? 'text-slate-400 cursor-not-allowed'
-                                        : 'text-slate-800 cursor-pointer'
+                                  <button
+                                    type="button"
+                                    onClick={() => setIsHeatSheetFullscreen((prev) => !prev)}
+                                    className={`min-h-[48px] px-4 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer flex items-center gap-1.5 border ${
+                                      isHeatSheetFullscreen
+                                        ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-400'
+                                        : 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border-slate-600'
                                     }`}
                                   >
-                                    <input
-                                      type="checkbox"
-                                      disabled={chk.disabled}
-                                      checked={!chk.disabled && checked}
-                                      onChange={(e) => {
-                                        const isChecked = e.target.checked;
-                                        setSelectedPngHeaderMarks((prev) => {
-                                          const next = new Set(prev);
-                                          if (isChecked) next.add(chk.key);
-                                          else next.delete(chk.key);
-                                          return next;
-                                        });
+                                    <span>{isHeatSheetFullscreen ? '✕ Exit Full Screen' : '⛶ Full Screen'}</span>
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Live Running Team Score Strip */}
+                              {liveMeetTracker.teamScores.length > 0 && (
+                                <div className="pt-2.5 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                                  <div className="flex flex-wrap items-center gap-2.5">
+                                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">
+                                      Live Score:
+                                    </span>
+
+                                    {/* Women's Live Score Pill */}
+                                    <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-orange-950/60 border border-orange-500/40">
+                                      <span className="text-[10px] font-black uppercase tracking-wider text-orange-300">
+                                        Women
+                                      </span>
+                                      {liveMeetTracker.teamScores
+                                        .slice()
+                                        .sort((a, b) => b.women - a.women)
+                                        .map((ts, idx) => (
+                                          <span
+                                            key={`live-w-${ts.code}`}
+                                            className="inline-flex items-center gap-1 font-mono"
+                                          >
+                                            {idx > 0 && (
+                                              <span className="text-orange-400/60 mx-0.5">•</span>
+                                            )}
+                                            <span
+                                              className="w-2 h-2 rounded-full"
+                                              style={{
+                                                backgroundColor: getTeamHexColor(ts.code, ts.name),
+                                              }}
+                                            />
+                                            <span className="font-sans font-bold text-slate-200">
+                                              {ts.name}
+                                            </span>
+                                            <strong className="text-sm text-white">
+                                              {ts.women}
+                                            </strong>
+                                          </span>
+                                        ))}
+                                    </div>
+
+                                    {/* Men's Live Score Pill */}
+                                    <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-sky-950/60 border border-sky-500/40">
+                                      <span className="text-[10px] font-black uppercase tracking-wider text-sky-300">
+                                        Men
+                                      </span>
+                                      {liveMeetTracker.teamScores
+                                        .slice()
+                                        .sort((a, b) => b.men - a.men)
+                                        .map((ts, idx) => (
+                                          <span
+                                            key={`live-m-${ts.code}`}
+                                            className="inline-flex items-center gap-1 font-mono"
+                                          >
+                                            {idx > 0 && (
+                                              <span className="text-sky-400/60 mx-0.5">•</span>
+                                            )}
+                                            <span
+                                              className="w-2 h-2 rounded-full"
+                                              style={{
+                                                backgroundColor: getTeamHexColor(ts.code, ts.name),
+                                              }}
+                                            />
+                                            <span className="font-sans font-bold text-slate-200">
+                                              {ts.name}
+                                            </span>
+                                            <strong className="text-sm text-white">{ts.men}</strong>
+                                          </span>
+                                        ))}
+                                    </div>
+
+                                    {/* Secondary Combined Total */}
+                                    <span className="text-[11px] font-mono text-slate-400 px-2 py-1 rounded-lg bg-slate-800/70 border border-slate-700/80">
+                                      Combined:{' '}
+                                      {liveMeetTracker.teamScores
+                                        .map((ts) => `${ts.name} ${ts.total}`)
+                                        .join(' – ')}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex items-center gap-2">
+                                    {liveMeetTracker.liveTapCount > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setLiveMeetPlaceOverrides({})}
+                                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-amber-300 border border-slate-700 cursor-pointer"
+                                      >
+                                        Clear Taps ({liveMeetTracker.liveTapCount})
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setIsHeatSheetFullscreen(false);
+                                        setInMeetSubTab('scoresim');
                                       }}
-                                      className="rounded text-indigo-600 focus:ring-indigo-500"
-                                    />
-                                    <span>{chk.label}</span>
-                                  </label>
-                                );
-                              })}
+                                      className="px-2.5 py-1 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 text-[11px] font-bold text-emerald-300 border border-emerald-500/30 cursor-pointer"
+                                    >
+                                      Simulator →
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
                             </div>
+
+                            {/* Broadcast 1920x1080 PNG Graphics Export Controls & Header Standards (hidden in Full Screen) */}
+                            {!isHeatSheetFullscreen && (
+                              <>
+                                <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900 text-white px-3.5 py-2.5 rounded-xl">
+                                  <span className="text-xs font-bold text-slate-300">
+                                    Broadcast 1920×1080 PNG Graphics:
+                                  </span>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <div className="flex bg-slate-800 p-0.5 rounded-lg text-[11px] font-bold">
+                                      <button
+                                        type="button"
+                                        onClick={() => setBroadcastGraphicTheme('slate')}
+                                        className={`px-2 py-1 rounded-md transition cursor-pointer ${
+                                          broadcastGraphicTheme === 'slate'
+                                            ? 'bg-cyan-600 text-white'
+                                            : 'text-slate-300 hover:text-white'
+                                        }`}
+                                      >
+                                        Full Slate
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setBroadcastGraphicTheme('transparent')}
+                                        className={`px-2 py-1 rounded-md transition cursor-pointer ${
+                                          broadcastGraphicTheme === 'transparent'
+                                            ? 'bg-cyan-600 text-white'
+                                            : 'text-slate-300 hover:text-white'
+                                        }`}
+                                      >
+                                        Transparent Key
+                                      </button>
+                                    </div>
+
+                                    <button
+                                      type="button"
+                                      disabled={!activeEventObj}
+                                      onClick={() => {
+                                        if (!activeEventObj) return;
+                                        const hVal = effectiveHeat === 'ALL' ? '1' : effectiveHeat;
+                                        const safeEv = activeEventObj.label
+                                          .replace(/[^a-z0-9]+/gi, '_')
+                                          .replace(/^_|_$/g, '');
+                                        const evPad = String(activeEventObj.num).padStart(2, '0');
+                                        const dataUrl = renderBroadcastHeatGraphicPng(
+                                          activeEventObj,
+                                          hVal,
+                                          laneMap,
+                                          broadcastGraphicTheme,
+                                          selectedPngHeaderMarks
+                                        );
+                                        triggerPngDownload(
+                                          dataUrl,
+                                          `Ev${evPad}_${safeEv}_Heat${hVal}.png`
+                                        );
+                                      }}
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition cursor-pointer"
+                                    >
+                                      <Download className="w-3.5 h-3.5" />
+                                      <span>Export Heat PNG</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      disabled={isExportingAllGraphics}
+                                      onClick={handleExportAllMeetGraphics}
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white transition cursor-pointer"
+                                    >
+                                      <Layers className="w-3.5 h-3.5" />
+                                      <span>
+                                        {isExportingAllGraphics
+                                          ? 'Exporting...'
+                                          : 'Export All Heats (1080p)'}
+                                      </span>
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {/* Broadcast PNG Header Standards & Records Checkboxes */}
+                                <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
+                                    PNG Header Callouts:
+                                  </span>
+                                  {[
+                                    {
+                                      key: 'PROGRAM_RECORD',
+                                      label: schoolRecordMark
+                                        ? `Program Record (${schoolRecordMark.time})`
+                                        : 'Program Record',
+                                      disabled: !schoolRecordMark,
+                                    },
+                                    ...(!isRelayEvent
+                                      ? [
+                                          {
+                                            key: 'FRESHMAN_RECORD',
+                                            label: freshmanRecordMark
+                                              ? `Freshman Record (${freshmanRecordMark.time})`
+                                              : 'Freshman Record',
+                                            disabled: !freshmanRecordMark,
+                                          },
+                                        ]
+                                      : []),
+                                    ...matchingStandards.map((std) => ({
+                                      key: `STD_${std.id}`,
+                                      label: `${std.label} (${std.time}${
+                                        std.holder ? ` — ${std.holder}` : ''
+                                      })`,
+                                      disabled: false,
+                                    })),
+                                  ].map((chk) => {
+                                    const checked = selectedPngHeaderMarks.has(chk.key);
+                                    return (
+                                      <label
+                                        key={chk.key}
+                                        className={`inline-flex items-center gap-1.5 font-semibold select-none ${
+                                          chk.disabled
+                                            ? 'text-slate-400 cursor-not-allowed'
+                                            : 'text-slate-800 cursor-pointer'
+                                        }`}
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          disabled={chk.disabled}
+                                          checked={!chk.disabled && checked}
+                                          onChange={(e) => {
+                                            const isChecked = e.target.checked;
+                                            setSelectedPngHeaderMarks((prev) => {
+                                              const next = new Set(prev);
+                                              if (isChecked) next.add(chk.key);
+                                              else next.delete(chk.key);
+                                              return next;
+                                            });
+                                          }}
+                                          className="rounded text-indigo-600 focus:ring-indigo-500"
+                                        />
+                                        <span>{chk.label}</span>
+                                      </label>
+                                    );
+                                  })}
+                                </div>
+                              </>
+                            )}
 
                             {/* Event Benchmarks & Defined Standards/Records Strip */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -11042,17 +11244,17 @@ export default function App() {
                                 ) : (
                                   <div className="flex flex-wrap gap-1 mt-1">
                                     {matchingStandards.map((std) => (
-                                  <span
-                                    key={std.id}
-                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                      std.type === 'POOL_RECORD' && !showPoolRecordBadges
-                                        ? 'bg-slate-200 text-slate-500 line-through opacity-70'
-                                        : getStandardBadgeStyle(std.label)
-                                    }`}
-                                  >
-                                    {std.label}: <span className="font-mono">{std.time}</span>
-                                  </span>
-                                ))}
+                                      <span
+                                        key={std.id}
+                                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                          std.type === 'POOL_RECORD' && !showPoolRecordBadges
+                                            ? 'bg-slate-200 text-slate-500 line-through opacity-70'
+                                            : getStandardBadgeStyle(std.label)
+                                        }`}
+                                      >
+                                        {std.label}: <span className="font-mono">{std.time}</span>
+                                      </span>
+                                    ))}
                                   </div>
                                 )}
                               </div>
@@ -11072,6 +11274,7 @@ export default function App() {
                                     <th className="py-2.5 px-3">Last Swim</th>
                                     <th className="py-2.5 px-3">Trajectory &amp; Form</th>
                                     <th className="py-2.5 px-3">All-Time &amp; Milestones</th>
+                                    <th className="py-2.5 px-3">Finish / Live Tap</th>
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
@@ -11083,7 +11286,7 @@ export default function App() {
                                           <td className="py-3 px-3 text-center font-mono text-base font-black">
                                             {laneNum}
                                           </td>
-                                          <td colSpan={6} className="py-3 px-3 italic">
+                                          <td colSpan={7} className="py-3 px-3 italic">
                                             Open / Empty Lane
                                           </td>
                                         </tr>
@@ -11420,6 +11623,36 @@ export default function App() {
                                       });
                                     }
 
+                                    // Earlier-Event Live Finish Context (e.g., "Won 1000 Freestyle earlier")
+                                    if (!isRelayEvent) {
+                                      const priorSwimsToday = (
+                                        liveMeetTracker.earlierFinishesBySwimmer.get(swKey) || []
+                                      ).filter((f) => f.eventNumber < Number(activeEventObj?.num));
+                                      priorSwimsToday.forEach((pf) => {
+                                        const cleanEvName = pf.eventLabel.replace(
+                                          /^(Women|Men)\s+/i,
+                                          ''
+                                        );
+                                        const ord =
+                                          pf.place === 1
+                                            ? 'Won'
+                                            : pf.place === 2
+                                            ? '2nd in'
+                                            : '3rd in';
+                                        milestoneBullets.unshift(
+                                          `${ord} ${cleanEvName} earlier today`
+                                        );
+                                      });
+                                    }
+
+                                    const officialPlaceVal = entry.isDq
+                                      ? 'DQ'
+                                      : typeof entry.place === 'number' && entry.place > 0
+                                      ? String(entry.place)
+                                      : '';
+                                    const liveTappedVal = liveMeetPlaceOverrides[entry.id] || '';
+                                    const activeFinishVal = officialPlaceVal || liveTappedVal;
+
                                     return (
                                       <tr
                                         key={laneNum}
@@ -11474,7 +11707,7 @@ export default function App() {
                                             <span>{entry.teamName}</span>
                                             {entry.finalsTime && entry.finalsTime !== 'NT' && (
                                               <span className="font-mono font-bold text-slate-800 ml-1">
-                                                • Final: {entry.finalsTime}
+                                                - Final: {entry.finalsTime}
                                               </span>
                                             )}
                                           </div>
@@ -11555,7 +11788,7 @@ export default function App() {
                                             <ul className="mt-1 space-y-0.5 text-[11px] text-slate-700">
                                               {milestoneBullets.slice(0, 3).map((b, bIdx) => (
                                                 <li key={bIdx} className="leading-snug">
-                                                  • {b}
+                                                  - {b}
                                                 </li>
                                               ))}
                                             </ul>
@@ -11565,6 +11798,60 @@ export default function App() {
                                             milestoneBullets.length === 0 && (
                                               <span className="text-slate-400 text-[11px]">—</span>
                                             )}
+                                        </td>
+                                        <td className="py-3 px-3 align-middle">
+                                          {officialPlaceVal ? (
+                                            <span
+                                              title="Official .CL2 Result"
+                                              className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-extrabold ${
+                                                officialPlaceVal === 'DQ'
+                                                  ? 'bg-red-100 text-red-800 border border-red-200'
+                                                  : officialPlaceVal === '1'
+                                                  ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                                                  : 'bg-slate-100 text-slate-800 border border-slate-200'
+                                              }`}
+                                            >
+                                              {officialPlaceVal === 'DQ'
+                                                ? 'DQ (Official)'
+                                                : `#${officialPlaceVal} Official`}
+                                            </span>
+                                          ) : (
+                                            <div className="flex flex-wrap gap-1 max-w-[168px]">
+                                              {['1', '2', '3', '4', '5', '6', '7', '8', 'DQ'].map(
+                                                (opt) => {
+                                                  const isChosen = activeFinishVal === opt;
+                                                  return (
+                                                    <button
+                                                      key={opt}
+                                                      type="button"
+                                                      onClick={() => {
+                                                        setLiveMeetPlaceOverrides((prev) => {
+                                                          const next = { ...prev };
+                                                          if (next[entry.id] === opt) {
+                                                            delete next[entry.id];
+                                                          } else {
+                                                            next[entry.id] = opt;
+                                                          }
+                                                          return next;
+                                                        });
+                                                      }}
+                                                      className={`min-w-[30px] min-h-[30px] px-1.5 rounded-md text-[11px] font-mono font-extrabold transition cursor-pointer border ${
+                                                        isChosen
+                                                          ? opt === 'DQ'
+                                                            ? 'bg-red-600 text-white border-red-600'
+                                                            : opt === '1'
+                                                            ? 'bg-amber-500 text-slate-950 border-amber-500'
+                                                            : 'bg-cyan-600 text-white border-cyan-600'
+                                                          : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
+                                                      }`}
+                                                    >
+                                                      {opt}
+                                                    </button>
+                                                  );
+                                                }
+                                              )}
+                                            </div>
+                                          )}
                                         </td>
                                       </tr>
                                     );
