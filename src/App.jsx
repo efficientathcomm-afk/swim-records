@@ -587,7 +587,7 @@ function parseSDIFContent(content) {
       const isSwimOffEvent = typeof parsedEventNum === 'number' && parsedEventNum >= 900;
       const isSpecialUnscoredEvent = isTimeTrialEvent || isSwimOffEvent;
 
-      // Anchor directly on the 8-digit Swim Date (MMDDYYYY) after col 80 so lines with or without
+// Anchor directly on the 8-digit Swim Date (MMDDYYYY) after col 80 so lines with or without
       // a 12-char USS ID never shift the Seed / Prelim / Swim-Off / Finals time slots.
       const postEventSegment = line.slice(80);
       const dateMatch = postEventSegment.match(/(\d{8})/);
@@ -595,7 +595,7 @@ function parseSDIFContent(content) {
       const swimIsoDate =
         rawSwimDate && rawSwimDate !== '00000000' ? formatSdifDate(rawSwimDate) : '';
 
-const afterDateIdx = dateMatch ? 80 + dateMatch.index + 8 : 94;
+      const afterDateIdx = dateMatch ? 80 + dateMatch.index + 8 : 94;
       const timeZoneStr = line.slice(afterDateIdx, afterDateIdx + 38);
       const afterFinalsMatch = line.slice(afterDateIdx).match(
         /(?:(?:\d{1,2}:)?\d{2,3}\.\d{2}|NT|DQ|SCR|NS)([YSL])?/gi
@@ -605,10 +605,7 @@ const afterDateIdx = dateMatch ? 80 + dateMatch.index + 8 : 94;
         const lastTok = afterFinalsMatch[afterFinalsMatch.length - 1];
         const lastTokPos = line.slice(afterDateIdx).lastIndexOf(lastTok);
         if (lastTokPos >= 0) {
-          tailZone = line.slice(
-            afterDateIdx + lastTokPos + lastTok.length,
-            afterDateIdx + lastTokPos + lastTok.length + 34
-          );
+          tailZone = line.slice(afterDateIdx + lastTokPos + lastTok.length, afterDateIdx + lastTokPos + lastTok.length + 34);
         }
       }
 
@@ -718,12 +715,33 @@ const afterDateIdx = dateMatch ? 80 + dateMatch.index + 8 : 94;
       let prelimPlace = null;
       let points = 0;
 
+      // Hy-Tek SDIF fixed-width Meet Entries (Seeded Psych/Heat Sheet):
+      // Cols 126-128 = Seed/Prelim Heat, Cols 129-130 = Seed/Prelim Lane, Cols 134-136 = Finals Heat (0), Cols 137-138 = Finals Lane (0)
+      const isMeetEntriesLine = !finalsTimeRaw && !prelimTimeRaw && !swimOffTimeRaw;
+
       const isPrelimFinalsFormat =
+        !isMeetEntriesLine &&
         !isSpecialUnscoredEvent &&
         !isTimedFinalTail &&
         (Boolean(prelimTimeRaw) || hasPrelimTail);
 
-      if (isPrelimFinalsFormat) {
+      if (isMeetEntriesLine) {
+        const fixedSeedHeat = sliceCol(line, 126, 128);
+        const fixedSeedLane = sliceCol(line, 129, 130);
+        const fixedFinalsHeat = sliceCol(line, 134, 136);
+        const fixedFinalsLane = sliceCol(line, 137, 138);
+
+        prelimHeat = /^\d+$/.test(fixedSeedHeat) && fixedSeedHeat !== '0' ? fixedSeedHeat : '';
+        prelimLane = /^\d+$/.test(fixedSeedLane) && fixedSeedLane !== '0' ? fixedSeedLane : '';
+        heat =
+          /^\d+$/.test(fixedFinalsHeat) && fixedFinalsHeat !== '0'
+            ? fixedFinalsHeat
+            : prelimHeat;
+        lane =
+          /^\d+$/.test(fixedFinalsLane) && fixedFinalsLane !== '0'
+            ? fixedFinalsLane
+            : prelimLane;
+      } else if (isPrelimFinalsFormat) {
         // [prelimHeat, prelimLane, finalsHeat, finalsLane, prelimPlace, finalsPlace, points]
         const expandedTailTokens = [];
         for (let tIdx = 0; tIdx < normalizedTail.length; tIdx++) {
@@ -745,19 +763,8 @@ const afterDateIdx = dateMatch ? 80 + dateMatch.index + 8 : 94;
 
         prelimHeat = pHeatTok && pHeatTok !== '0' ? pHeatTok : '';
         prelimLane = pLaneTok && pLaneTok !== '0' ? pLaneTok : '';
-        // For Meet Entries / psych sheets where Finals Heat/Lane are 0 (unswum), fall back to Prelim Heat/Lane
-        heat =
-          fHeatTok && fHeatTok !== '0'
-            ? fHeatTok
-            : !finalsTimeRaw && prelimHeat
-            ? prelimHeat
-            : '';
-        lane =
-          fLaneTok && fLaneTok !== '0'
-            ? fLaneTok
-            : !finalsTimeRaw && prelimLane
-            ? prelimLane
-            : '';
+        heat = fHeatTok && fHeatTok !== '0' ? fHeatTok : '';
+        lane = fLaneTok && fLaneTok !== '0' ? fLaneTok : '';
 
         const pPlaceRaw = String(pPlaceTok).replace(/\./g, '');
         prelimPlace = /^\d+$/.test(pPlaceRaw) && pPlaceRaw !== '0' ? parseInt(pPlaceRaw, 10) : null;
@@ -765,7 +772,7 @@ const afterDateIdx = dateMatch ? 80 + dateMatch.index + 8 : 94;
         place = /^\d+$/.test(fPlaceRaw) && fPlaceRaw !== '0' ? parseInt(fPlaceRaw, 10) : null;
         points = /^\d+\.$/.test(ptsTok) ? parseFloat(ptsTok) : 0;
       } else {
-        // Timed-final / dual-meet / Meet Entries tail: [heat, lane, place, points]
+        // Timed-final / dual-meet tail: [finalsHeat, finalsLane, finalsPlace, points]
         const fHeatRaw = normalizedTail[0] || '';
         const fLaneRaw = normalizedTail[1] || '';
         const fPlaceRaw = String(normalizedTail[2] || '').replace(/\./g, '');
@@ -776,7 +783,7 @@ const afterDateIdx = dateMatch ? 80 + dateMatch.index + 8 : 94;
         place = /^\d+$/.test(fPlaceRaw) && fPlaceRaw !== '0' ? parseInt(fPlaceRaw, 10) : null;
         points = /^\d+\.$/.test(ptsTok) ? parseFloat(ptsTok) : 0;
       }
-
+      
       const strokeName = STROKE_MAP[strokeCode] || `Stroke ${strokeCode}`;
       const genderLabel = GENDER_MAP[genderCode] || genderCode || 'Open';
       const eventLabel = isDivingEvent
