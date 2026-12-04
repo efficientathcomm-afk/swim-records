@@ -503,6 +503,7 @@ function parseSDIFContent(content) {
     isoDate: '',
     endIsoDate: '',
     software: '',
+    fileType: 'results', // 'entries' | 'results'
   };
 
   const teamsMap = new Map();
@@ -521,6 +522,11 @@ function parseSDIFContent(content) {
 
     if (recType === 'A0') {
       meetInfo.software = sliceCol(line, 44, 63) || sliceCol(line, 64, 73);
+      const purposeCode = sliceCol(line, 12, 13);
+      const purposeLabel = sliceCol(line, 14, 43).toLowerCase();
+      if (purposeCode === '01' || purposeLabel.includes('entries')) {
+        meetInfo.fileType = 'entries';
+      }
     } else if (recType === 'B1') {
       meetInfo.name = sliceCol(line, 12, 41) || 'Unnamed Swim Meet';
       meetInfo.city = sliceCol(line, 86, 105);
@@ -587,7 +593,7 @@ function parseSDIFContent(content) {
       const isSwimOffEvent = typeof parsedEventNum === 'number' && parsedEventNum >= 900;
       const isSpecialUnscoredEvent = isTimeTrialEvent || isSwimOffEvent;
 
-// Anchor directly on the 8-digit Swim Date (MMDDYYYY) after col 80 so lines with or without
+      // Anchor directly on the 8-digit Swim Date (MMDDYYYY) after col 80 so lines with or without
       // a 12-char USS ID never shift the Seed / Prelim / Swim-Off / Finals time slots.
       const postEventSegment = line.slice(80);
       const dateMatch = postEventSegment.match(/(\d{8})/);
@@ -605,7 +611,10 @@ function parseSDIFContent(content) {
         const lastTok = afterFinalsMatch[afterFinalsMatch.length - 1];
         const lastTokPos = line.slice(afterDateIdx).lastIndexOf(lastTok);
         if (lastTokPos >= 0) {
-          tailZone = line.slice(afterDateIdx + lastTokPos + lastTok.length, afterDateIdx + lastTokPos + lastTok.length + 34);
+          tailZone = line.slice(
+            afterDateIdx + lastTokPos + lastTok.length,
+            afterDateIdx + lastTokPos + lastTok.length + 34
+          );
         }
       }
 
@@ -696,8 +705,7 @@ function parseSDIFContent(content) {
           courseCode = timeTokens[1].course || timeTokens[0].course;
         }
       } else if (timeTokens.length === 1) {
-        if (timeTokens[0].offset <= 6) {
-          // Hy-Tek Meet Entries (Seeded Heat Sheet) place Seed Time at cols 89-96 (offset 0-2)
+        if (meetInfo.fileType === 'entries' || timeTokens[0].offset <= 6) {
           seedTimeRaw = timeTokens[0].clean;
         } else if (hasPrelimTail && normalizedTail[2] === '0' && normalizedTail[3] === '0') {
           prelimTimeRaw = timeTokens[0].clean;
@@ -715,32 +723,32 @@ function parseSDIFContent(content) {
       let prelimPlace = null;
       let points = 0;
 
-      // Hy-Tek SDIF fixed-width Meet Entries (Seeded Psych/Heat Sheet):
-      // Cols 126-128 = Seed/Prelim Heat, Cols 129-130 = Seed/Prelim Lane, Cols 134-136 = Finals Heat (0), Cols 137-138 = Finals Lane (0)
-      const isMeetEntriesLine = !finalsTimeRaw && !prelimTimeRaw && !swimOffTimeRaw;
+      const isMeetEntriesRow =
+        meetInfo.fileType === 'entries' ||
+        (!finalsTimeRaw && !prelimTimeRaw && !swimOffTimeRaw && !isDqLine);
 
       const isPrelimFinalsFormat =
-        !isMeetEntriesLine &&
+        !isMeetEntriesRow &&
         !isSpecialUnscoredEvent &&
         !isTimedFinalTail &&
         (Boolean(prelimTimeRaw) || hasPrelimTail);
 
-      if (isMeetEntriesLine) {
-        const fixedSeedHeat = sliceCol(line, 126, 128);
-        const fixedSeedLane = sliceCol(line, 129, 130);
-        const fixedFinalsHeat = sliceCol(line, 134, 136);
-        const fixedFinalsLane = sliceCol(line, 137, 138);
+      if (isMeetEntriesRow) {
+        // Exact 1-based SDIF D0 Seeded Meet Entries columns:
+        // Cols 127-130 = Seed/Prelim Heat, Cols 131-132 = Seed/Prelim Lane
+        // Cols 133-136 = Finals Heat (if pre-seeded), Cols 137-138 = Finals Lane
+        const sHeatTok = sliceCol(line, 127, 130);
+        const sLaneTok = sliceCol(line, 131, 132);
+        const fHeatTok = sliceCol(line, 133, 136);
+        const fLaneTok = sliceCol(line, 137, 138);
 
-        prelimHeat = /^\d+$/.test(fixedSeedHeat) && fixedSeedHeat !== '0' ? fixedSeedHeat : '';
-        prelimLane = /^\d+$/.test(fixedSeedLane) && fixedSeedLane !== '0' ? fixedSeedLane : '';
-        heat =
-          /^\d+$/.test(fixedFinalsHeat) && fixedFinalsHeat !== '0'
-            ? fixedFinalsHeat
-            : prelimHeat;
-        lane =
-          /^\d+$/.test(fixedFinalsLane) && fixedFinalsLane !== '0'
-            ? fixedFinalsLane
-            : prelimLane;
+        prelimHeat = /^\d+$/.test(sHeatTok) && sHeatTok !== '0' ? sHeatTok : '';
+        prelimLane = /^\d+$/.test(sLaneTok) && sLaneTok !== '0' ? sLaneTok : '';
+        const fH = /^\d+$/.test(fHeatTok) && fHeatTok !== '0' ? fHeatTok : '';
+        const fL = /^\d+$/.test(fLaneTok) && fLaneTok !== '0' ? fLaneTok : '';
+
+        heat = fH || prelimHeat;
+        lane = fL || prelimLane;
       } else if (isPrelimFinalsFormat) {
         // [prelimHeat, prelimLane, finalsHeat, finalsLane, prelimPlace, finalsPlace, points]
         const expandedTailTokens = [];
@@ -783,7 +791,7 @@ function parseSDIFContent(content) {
         place = /^\d+$/.test(fPlaceRaw) && fPlaceRaw !== '0' ? parseInt(fPlaceRaw, 10) : null;
         points = /^\d+\.$/.test(ptsTok) ? parseFloat(ptsTok) : 0;
       }
-      
+
       const strokeName = STROKE_MAP[strokeCode] || `Stroke ${strokeCode}`;
       const genderLabel = GENDER_MAP[genderCode] || genderCode || 'Open';
       const eventLabel = isDivingEvent
@@ -900,13 +908,12 @@ function parseSDIFContent(content) {
         typeof parsedRelayEventNum === 'number' &&
         parsedRelayEventNum >= 101 &&
         parsedRelayEventNum <= 899;
-const rawRelayDate = sliceCol(line, 39, 46);
+      const rawRelayDate = sliceCol(line, 39, 46);
       const relayIsoDate =
         /^\d{8}$/.test(rawRelayDate) && rawRelayDate !== '00000000'
           ? formatSdifDate(rawRelayDate)
           : '';
-      // Hy-Tek Meet Entries put Relay Seed Time in cols 47-55 and leave Finals (cols 72-80) blank
-      const seedTimeRaw = sliceCol(line, 47, 55) || sliceCol(line, 59, 67);
+      const seedTimeRaw = sliceCol(line, 47, 54) || sliceCol(line, 59, 67);
       const prelimTimeRaw = sliceCol(line, 56, 63);
       const finalsTimeRaw = sliceCol(line, 72, 80);
       const courseCode = sliceCol(line, 81, 81) || sliceCol(line, 55, 55);
@@ -919,14 +926,11 @@ const rawRelayDate = sliceCol(line, 39, 46);
       const resolvedRelayFinalsRaw =
         finalsTimeRaw || (relayStatusMatch ? relayStatusMatch[1].toUpperCase() : '');
 
-      // Anchor tail cleanly after col 81 (or col 55 when Finals column is blank on NT Meet Entries)
-      const relTailStart = finalsTimeRaw ? 81 : 55;
-      const tailZone = line
-        .slice(relTailStart, relTailStart + 44)
-        .replace(/\s+\d{4}[A-Z]?\s*$/, '')
-        .trim();
+      const isRelayEntriesRow =
+        meetInfo.fileType === 'entries' || (!resolvedRelayFinalsRaw && !prelimTimeRaw && !isRelayDq);
+
+      const tailZone = line.slice(81, 125).replace(/\s+\d{4}[A-Z]?\s*$/, '').trim();
       const tailTokens = tailZone ? tailZone.split(/\s+/) : [];
-      
       // Expand glued 3+ digit heat+lane tokens (e.g. "110" -> ["1", "10"], "310" -> ["3", "10"])
       const normalizedRelayTail = [];
       for (let tIdx = 0; tIdx < tailTokens.length; tIdx++) {
@@ -943,6 +947,7 @@ const rawRelayDate = sliceCol(line, 39, 46);
       }
       const isTimedFinalRelTail = /^\d+\.$/.test(normalizedRelayTail[3] || '');
       const hasPrelimRel =
+        !isRelayEntriesRow &&
         !isTimedFinalRelTail &&
         (Boolean(prelimTimeRaw) || normalizedRelayTail.length >= 5);
 
@@ -952,19 +957,22 @@ const rawRelayDate = sliceCol(line, 39, 46);
       let prelimPlace = null;
       let points = 0;
 
-      if (hasPrelimRel && normalizedRelayTail.length >= 5) {
-        heat =
-          normalizedRelayTail[2] && normalizedRelayTail[2] !== '0'
-            ? normalizedRelayTail[2]
-            : normalizedRelayTail[0] || '';
-        lane =
-          normalizedRelayTail[3] && normalizedRelayTail[3] !== '0'
-            ? normalizedRelayTail[3]
-            : normalizedRelayTail[1] || '';
-        const pPlRaw = (normalizedRelayTail[4] || '').replace(/\./g, '');
-        prelimPlace = /^\d+$/.test(pPlRaw) && pPlRaw !== '0' ? parseInt(pPlRaw, 10) : null;
-        const fPlRaw = (normalizedRelayTail[5] || '').replace(/\./g, '');
-        place = /^\d+$/.test(fPlRaw) && fPlRaw !== '0' ? parseInt(fPlRaw, 10) : null;
+      if (isRelayEntriesRow) {
+        // Exact 1-based SDIF E0 Seeded Meet Entries columns:
+        // Cols 86-89 = Seed/Prelim Heat, Cols 90-91 = Seed/Prelim Lane
+        // Cols 92-95 = Finals Heat, Cols 96-97 = Finals Lane
+        const sRelHeat = sliceCol(line, 86, 89);
+        const sRelLane = sliceCol(line, 90, 91);
+        const fRelHeat = sliceCol(line, 92, 95);
+        const fRelLane = sliceCol(line, 96, 97);
+
+        const pH = /^\d+$/.test(sRelHeat) && sRelHeat !== '0' ? sRelHeat : '';
+        const pL = /^\d+$/.test(sRelLane) && sRelLane !== '0' ? sRelLane : '';
+        const fH = /^\d+$/.test(fRelHeat) && fRelHeat !== '0' ? fRelHeat : '';
+        const fL = /^\d+$/.test(fRelLane) && fRelLane !== '0' ? fRelLane : '';
+        heat = fH || pH;
+        lane = fL || pL;
+      } else if (hasPrelimRel && normalizedRelayTail.length >= 5) {
         const ptsTok = normalizedRelayTail[6] || '';
         points = /^\d+\.$/.test(ptsTok) ? parseFloat(ptsTok) : 0;
       } else {
