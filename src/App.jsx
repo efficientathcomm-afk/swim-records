@@ -595,7 +595,7 @@ function parseSDIFContent(content) {
       const swimIsoDate =
         rawSwimDate && rawSwimDate !== '00000000' ? formatSdifDate(rawSwimDate) : '';
 
-      const afterDateIdx = dateMatch ? 80 + dateMatch.index + 8 : 94;
+const afterDateIdx = dateMatch ? 80 + dateMatch.index + 8 : 94;
       const timeZoneStr = line.slice(afterDateIdx, afterDateIdx + 38);
       const afterFinalsMatch = line.slice(afterDateIdx).match(
         /(?:(?:\d{1,2}:)?\d{2,3}\.\d{2}|NT|DQ|SCR|NS)([YSL])?/gi
@@ -605,7 +605,10 @@ function parseSDIFContent(content) {
         const lastTok = afterFinalsMatch[afterFinalsMatch.length - 1];
         const lastTokPos = line.slice(afterDateIdx).lastIndexOf(lastTok);
         if (lastTokPos >= 0) {
-          tailZone = line.slice(afterDateIdx + lastTokPos + lastTok.length, afterDateIdx + lastTokPos + lastTok.length + 34);
+          tailZone = line.slice(
+            afterDateIdx + lastTokPos + lastTok.length,
+            afterDateIdx + lastTokPos + lastTok.length + 34
+          );
         }
       }
 
@@ -689,14 +692,17 @@ function parseSDIFContent(content) {
             prelimTimeRaw = timeTokens[1].clean;
           }
           courseCode = timeTokens[1].course || timeTokens[0].course;
-          } else {
+        } else {
           // Dual meet / Timed Final with Seed + Finals (e.g. 1650 Free: 9:31.92Y Seed, 15:44.79Y Finals)
           seedTimeRaw = timeTokens[0].clean;
           finalsTimeRaw = timeTokens[1].clean;
           courseCode = timeTokens[1].course || timeTokens[0].course;
         }
       } else if (timeTokens.length === 1) {
-        if (hasPrelimTail && normalizedTail[2] === '0' && normalizedTail[3] === '0') {
+        if (timeTokens[0].offset <= 6) {
+          // Hy-Tek Meet Entries (Seeded Heat Sheet) place Seed Time at cols 89-96 (offset 0-2)
+          seedTimeRaw = timeTokens[0].clean;
+        } else if (hasPrelimTail && normalizedTail[2] === '0' && normalizedTail[3] === '0') {
           prelimTimeRaw = timeTokens[0].clean;
         } else {
           finalsTimeRaw = timeTokens[0].clean;
@@ -739,8 +745,19 @@ function parseSDIFContent(content) {
 
         prelimHeat = pHeatTok && pHeatTok !== '0' ? pHeatTok : '';
         prelimLane = pLaneTok && pLaneTok !== '0' ? pLaneTok : '';
-        heat = fHeatTok && fHeatTok !== '0' ? fHeatTok : '';
-        lane = fLaneTok && fLaneTok !== '0' ? fLaneTok : '';
+        // For Meet Entries / psych sheets where Finals Heat/Lane are 0 (unswum), fall back to Prelim Heat/Lane
+        heat =
+          fHeatTok && fHeatTok !== '0'
+            ? fHeatTok
+            : !finalsTimeRaw && prelimHeat
+            ? prelimHeat
+            : '';
+        lane =
+          fLaneTok && fLaneTok !== '0'
+            ? fLaneTok
+            : !finalsTimeRaw && prelimLane
+            ? prelimLane
+            : '';
 
         const pPlaceRaw = String(pPlaceTok).replace(/\./g, '');
         prelimPlace = /^\d+$/.test(pPlaceRaw) && pPlaceRaw !== '0' ? parseInt(pPlaceRaw, 10) : null;
@@ -748,7 +765,7 @@ function parseSDIFContent(content) {
         place = /^\d+$/.test(fPlaceRaw) && fPlaceRaw !== '0' ? parseInt(fPlaceRaw, 10) : null;
         points = /^\d+\.$/.test(ptsTok) ? parseFloat(ptsTok) : 0;
       } else {
-        // Timed-final / dual-meet tail: [finalsHeat, finalsLane, finalsPlace, points]
+        // Timed-final / dual-meet / Meet Entries tail: [heat, lane, place, points]
         const fHeatRaw = normalizedTail[0] || '';
         const fLaneRaw = normalizedTail[1] || '';
         const fPlaceRaw = String(normalizedTail[2] || '').replace(/\./g, '');
@@ -876,15 +893,16 @@ function parseSDIFContent(content) {
         typeof parsedRelayEventNum === 'number' &&
         parsedRelayEventNum >= 101 &&
         parsedRelayEventNum <= 899;
-      const rawRelayDate = sliceCol(line, 39, 46);
+const rawRelayDate = sliceCol(line, 39, 46);
       const relayIsoDate =
         /^\d{8}$/.test(rawRelayDate) && rawRelayDate !== '00000000'
           ? formatSdifDate(rawRelayDate)
           : '';
-      const seedTimeRaw = sliceCol(line, 47, 54) || sliceCol(line, 59, 67);
+      // Hy-Tek Meet Entries put Relay Seed Time in cols 47-55 and leave Finals (cols 72-80) blank
+      const seedTimeRaw = sliceCol(line, 47, 55) || sliceCol(line, 59, 67);
       const prelimTimeRaw = sliceCol(line, 56, 63);
       const finalsTimeRaw = sliceCol(line, 72, 80);
-      const courseCode = sliceCol(line, 81, 81);
+      const courseCode = sliceCol(line, 81, 81) || sliceCol(line, 55, 55);
       const relayStatusMatch = line
         .slice(55, 83)
         .match(/\b(DQ|SCR|NS)[YSL]?\b/i);
@@ -894,8 +912,14 @@ function parseSDIFContent(content) {
       const resolvedRelayFinalsRaw =
         finalsTimeRaw || (relayStatusMatch ? relayStatusMatch[1].toUpperCase() : '');
 
-      const tailZone = line.slice(81, 125).replace(/\s+\d{4}[A-Z]?\s*$/, '').trim();
+      // Anchor tail cleanly after col 81 (or col 55 when Finals column is blank on NT Meet Entries)
+      const relTailStart = finalsTimeRaw ? 81 : 55;
+      const tailZone = line
+        .slice(relTailStart, relTailStart + 44)
+        .replace(/\s+\d{4}[A-Z]?\s*$/, '')
+        .trim();
       const tailTokens = tailZone ? tailZone.split(/\s+/) : [];
+      
       // Expand glued 3+ digit heat+lane tokens (e.g. "110" -> ["1", "10"], "310" -> ["3", "10"])
       const normalizedRelayTail = [];
       for (let tIdx = 0; tIdx < tailTokens.length; tIdx++) {
@@ -4415,7 +4439,7 @@ export default function App() {
     ctx.font = '900 42px system-ui, -apple-system, sans-serif';
     const heatDisplay =
       heatLabel && heatLabel !== 'ALL' ? ` — HEAT ${heatLabel}` : '';
-    ctx.fillText(`${eventObj.label.toUpperCase()}${heatDisplay}`, marginX + 28, 134);
+    const fullEventHeading = `${eventObj.label.toUpperCase()}${heatDisplay}`;
 
     // Right side Checked Standards / Records Reference Pills
     const activeEvKey = normalizeEventKey(eventObj.label);
@@ -4445,21 +4469,21 @@ export default function App() {
     if (activeMarkSet.has('PROGRAM_RECORD') && schoolRec) {
       headerMarkItems.push({
         label: 'PROGRAM RECORD',
-        value: `${schoolRec.time}  (${schoolRec.swimmerName})`,
+        value: `${schoolRec.time} (${schoolRec.swimmerName})`,
         accent: '#fbbf24',
       });
     }
     if (activeMarkSet.has('FRESHMAN_RECORD') && freshmanRec) {
       headerMarkItems.push({
         label: 'FRESHMAN RECORD',
-        value: `${freshmanRec.time}  (${freshmanRec.swimmerName})`,
+        value: `${freshmanRec.time} (${freshmanRec.swimmerName})`,
         accent: '#f59e0b',
       });
     }
     eventStandards.forEach((std) => {
       const markKey = `STD_${std.id}`;
       if (activeMarkSet.has(markKey)) {
-        const holderPart = std.holder ? `  (${std.holder})` : '';
+        const holderPart = std.holder ? ` (${std.holder})` : '';
         headerMarkItems.push({
           label: String(std.label || 'STANDARD').toUpperCase(),
           value: `${std.time}${holderPart}`,
@@ -4468,20 +4492,74 @@ export default function App() {
       }
     });
 
+    // Constrain event title width if header callout pills are shown on the right
+    const maxTitleWidth =
+      headerMarkItems.length > 0 ? contentW - 560 : contentW - 64;
+    ctx.fillText(fullEventHeading, marginX + 28, 134, maxTitleWidth);
+
     if (headerMarkItems.length > 0) {
-      ctx.textAlign = 'right';
       const maxShown = Math.min(headerMarkItems.length, 3);
-      const lineStep = maxShown === 1 ? 36 : maxShown === 2 ? 48 : 38;
-      const startLineY = maxShown === 1 ? 94 : maxShown === 2 ? 78 : 66;
+      const pillH = maxShown === 1 ? 56 : maxShown === 2 ? 46 : 36;
+      const pillGap = maxShown === 3 ? 6 : 8;
+      const totalBlockH = maxShown * pillH + (maxShown - 1) * pillGap;
+      const blockTopY = 36 + Math.round((134 - totalBlockH) / 2);
+      const pillRightX = marginX + contentW - 24;
 
       headerMarkItems.slice(0, maxShown).forEach((item, idx) => {
-        const yPos = startLineY + idx * lineStep;
+        const py = blockTopY + idx * (pillH + pillGap);
+
+        ctx.font =
+          maxShown === 3
+            ? '800 13px system-ui, -apple-system, sans-serif'
+            : '800 14px system-ui, -apple-system, sans-serif';
+        const lblW = ctx.measureText(item.label).width;
+
+        ctx.font =
+          maxShown === 3
+            ? '800 18px ui-monospace, SFMono-Regular, Menlo, monospace'
+            : '800 20px ui-monospace, SFMono-Regular, Menlo, monospace';
+        const valW = ctx.measureText(item.value).width;
+
+        const pillW = Math.min(510, Math.max(lblW, valW) + 32);
+        const px = pillRightX - pillW;
+
+        // Solid dark backing badge so text is crisp on both Full Slate and Transparent Key
+        roundRectPath(px, py, pillW, pillH, 10);
+        ctx.fillStyle =
+          themeMode === 'transparent'
+            ? 'rgba(2, 6, 23, 0.96)'
+            : 'rgba(2, 6, 23, 0.72)';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = item.accent;
+        ctx.stroke();
+
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+
         ctx.fillStyle = item.accent;
-        ctx.font = '800 15px system-ui, -apple-system, sans-serif';
-        ctx.fillText(item.label, marginX + contentW - 32, yPos - 11);
+        ctx.font =
+          maxShown === 3
+            ? '800 12px system-ui, -apple-system, sans-serif'
+            : '800 13px system-ui, -apple-system, sans-serif';
+        ctx.fillText(
+          item.label,
+          pillRightX - 16,
+          py + pillH * 0.32,
+          pillW - 28
+        );
+
         ctx.fillStyle = '#ffffff';
-        ctx.font = '800 21px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.fillText(item.value, marginX + contentW - 32, yPos + 10);
+        ctx.font =
+          maxShown === 3
+            ? '800 17px ui-monospace, SFMono-Regular, Menlo, monospace'
+            : '800 19px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillText(
+          item.value,
+          pillRightX - 16,
+          py + pillH * 0.71,
+          pillW - 28
+        );
       });
     }
 
