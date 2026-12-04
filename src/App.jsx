@@ -1814,6 +1814,7 @@ export default function App() {
   });
   const [selectedHeatEventLabel, setSelectedHeatEventLabel] = useState('');
   const [selectedHeatNum, setSelectedHeatNum] = useState('ALL');
+  const [heatLaneOrder, setHeatLaneOrder] = useState('1-8'); // '1-8' | '8-1'
   const [isHeatSheetFullscreen, setIsHeatSheetFullscreen] = useState(false);
   const [broadcastGraphicTheme, setBroadcastGraphicTheme] = useState('slate');
   const [selectedPngHeaderMarks, setSelectedPngHeaderMarks] = useState(new Set(['PROGRAM_RECORD']));
@@ -4342,7 +4343,8 @@ export default function App() {
     heatLabel,
     laneEntriesMap,
     themeMode = 'slate',
-    headerMarkKeys = null
+    headerMarkKeys = null,
+    laneOrderMode = '1-8'
   ) => {
     const canvas = document.createElement('canvas');
     canvas.width = 1920;
@@ -4489,13 +4491,16 @@ export default function App() {
       if (idx < 10) rankBySwimmer.set(rec.swimmerKey, idx + 1);
     });
 
-    // Lanes 1 to 8 Rows
+    // Lanes 1 to 8 (or 8 to 1) Rows
     const startY = 192;
     const rowH = 96;
     const rowGap = 11;
+    const orderedLanes =
+      laneOrderMode === '8-1' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
 
-    for (let laneNum = 1; laneNum <= 8; laneNum++) {
-      const y = startY + (laneNum - 1) * (rowH + rowGap);
+    for (let rowIdx = 0; rowIdx < orderedLanes.length; rowIdx++) {
+      const laneNum = orderedLanes[rowIdx];
+      const y = startY + rowIdx * (rowH + rowGap);
       const entry = laneEntriesMap.get(laneNum);
 
       roundRectPath(marginX, y, contentW, rowH, 14);
@@ -4705,7 +4710,8 @@ export default function App() {
             hNum,
             lMap,
             broadcastGraphicTheme,
-            selectedPngHeaderMarks
+            selectedPngHeaderMarks,
+            heatLaneOrder
           );
           triggerPngDownload(url, fileName);
           exportedCount++;
@@ -11065,6 +11071,18 @@ export default function App() {
 
                                   <button
                                     type="button"
+                                    onClick={() =>
+                                      setHeatLaneOrder((prev) => (prev === '1-8' ? '8-1' : '1-8'))
+                                    }
+                                    title="Switch vertical lane order (1→8 or 8→1 to match camera/flyover perspective)"
+                                    className="min-h-[48px] px-3.5 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 transition cursor-pointer flex items-center gap-1.5"
+                                  >
+                                    <ArrowUpDown className="w-4 h-4 text-cyan-400" />
+                                    <span>Lanes {heatLaneOrder === '1-8' ? '1 → 8' : '8 → 1'}</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
                                     onClick={() => setIsHeatSheetFullscreen((prev) => !prev)}
                                     className={`min-h-[48px] px-4 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer flex items-center gap-1.5 border ${
                                       isHeatSheetFullscreen
@@ -11229,7 +11247,8 @@ export default function App() {
                                           hVal,
                                           laneMap,
                                           broadcastGraphicTheme,
-                                          selectedPngHeaderMarks
+                                          selectedPngHeaderMarks,
+                                          heatLaneOrder
                                         );
                                         triggerPngDownload(
                                           dataUrl,
@@ -11428,7 +11447,10 @@ export default function App() {
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
-                                  {[1, 2, 3, 4, 5, 6, 7, 8].map((laneNum) => {
+                                  {(heatLaneOrder === '8-1'
+                                    ? [8, 7, 6, 5, 4, 3, 2, 1]
+                                    : [1, 2, 3, 4, 5, 6, 7, 8]
+                                  ).map((laneNum) => {
                                     const entry = laneMap.get(laneNum);
                                     if (!entry) {
                                       return (
