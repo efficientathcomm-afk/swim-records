@@ -957,13 +957,13 @@ function parseSDIFContent(content) {
       let prelimPlace = null;
       let points = 0;
 
-      if (isRelayEntriesRow) {
+if (isRelayEntriesRow) {
         // Exact 1-based SDIF E0 Seeded Meet Entries columns:
-        // Cols 86-89 = Seed/Prelim Heat, Cols 90-91 = Seed/Prelim Lane
-        // Cols 92-95 = Finals Heat, Cols 96-97 = Finals Lane
-        const sRelHeat = sliceCol(line, 86, 89);
-        const sRelLane = sliceCol(line, 90, 91);
-        const fRelHeat = sliceCol(line, 92, 95);
+        // Cols 85-87 = Seed/Prelim Heat, Cols 88-89 = Seed/Prelim Lane
+        // Cols 93-95 = Finals Heat, Cols 96-97 = Finals Lane
+        const sRelHeat = sliceCol(line, 85, 87);
+        const sRelLane = sliceCol(line, 88, 89);
+        const fRelHeat = sliceCol(line, 93, 95);
         const fRelLane = sliceCol(line, 96, 97);
 
         const pH = /^\d+$/.test(sRelHeat) && sRelHeat !== '0' ? sRelHeat : '';
