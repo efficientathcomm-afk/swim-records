@@ -7796,12 +7796,11 @@ export default function App() {
                     Gettysburg Swimming Operations Hub
                   </span>
                   <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                    Program Record Book, Roster Reconciliation & Meet Analytics
+                    Program Record Book & Meet Analytics
                   </h2>
                   <p className="text-sm text-slate-300 leading-relaxed">
                     Manage your master athlete roster and historical database, explore live All-Time
-                    Top-10 and Freshman records, or parse Hy-Tek SDIF/CL2 meet files into instant SID
-                    recaps.
+                    Top-10 and Freshman records, and parse Hy-Tek SDIF/CL2 meet files.
                   </p>
                 </div>
 
@@ -7853,7 +7852,7 @@ export default function App() {
                   </h3>
                   <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                     Mass-import your Master Roster, Competitions & Events, stage Google Sheet rows,
-                    reconcile aliases, and sync directly to Firestore.
+                    reconcile aliases, and sync directly to database.
                   </p>
                 </div>
                 <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-cyan-700">
