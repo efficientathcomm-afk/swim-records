@@ -725,7 +725,7 @@ function parseSDIFContent(content) {
       let prelimPlace = null;
       let points = 0;
 
-      const isMeetEntriesRow = !finalsTimeRaw && !prelimTimeRaw && !swimOffTimeRaw && !isDqLine;
+const isMeetEntriesRow = !finalsTimeRaw && !prelimTimeRaw && !swimOffTimeRaw && !isDqLine;
 
       const isPrelimFinalsFormat =
         !isMeetEntriesRow &&
