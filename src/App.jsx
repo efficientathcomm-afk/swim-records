@@ -705,7 +705,10 @@ function parseSDIFContent(content) {
           courseCode = timeTokens[1].course || timeTokens[0].course;
         }
       } else if (timeTokens.length === 1) {
-        if (meetInfo.fileType === 'entries' || timeTokens[0].offset <= 6) {
+        // In SDIF D0: Seed Time starts at offset 0-2 right after Swim Date (cols 89-96);
+        // Finals Time starts at offset 20+ (cols 116-123). Use offset—NOT A0 header—because
+        // mid-meet exports keep "01Meet Entries" in A0 while populating Finals at offset 20+!
+        if (timeTokens[0].offset <= 8) {
           seedTimeRaw = timeTokens[0].clean;
         } else if (hasPrelimTail && normalizedTail[2] === '0' && normalizedTail[3] === '0') {
           prelimTimeRaw = timeTokens[0].clean;
@@ -723,16 +726,16 @@ function parseSDIFContent(content) {
       let prelimPlace = null;
       let points = 0;
 
-      const isMeetEntriesRow =
-        meetInfo.fileType === 'entries' ||
-        (!finalsTimeRaw && !prelimTimeRaw && !swimOffTimeRaw && !isDqLine);
+      // Determine row type per line (NOT from A0 header) so mid-meet files parse both
+      // completed Day 1 results and upcoming Day 2 seeded entries in the same file.
+      const isMeetEntriesRow = !finalsTimeRaw && !prelimTimeRaw && !swimOffTimeRaw && !isDqLine;
 
       const isPrelimFinalsFormat =
         !isMeetEntriesRow &&
         !isSpecialUnscoredEvent &&
         !isTimedFinalTail &&
         (Boolean(prelimTimeRaw) || hasPrelimTail);
-
+      
       if (isMeetEntriesRow) {
         // Exact 1-based SDIF D0 Seeded Meet Entries columns:
         // Cols 127-130 = Seed/Prelim Heat, Cols 131-132 = Seed/Prelim Lane
@@ -926,8 +929,9 @@ function parseSDIFContent(content) {
       const resolvedRelayFinalsRaw =
         finalsTimeRaw || (relayStatusMatch ? relayStatusMatch[1].toUpperCase() : '');
 
-      const isRelayEntriesRow =
-        meetInfo.fileType === 'entries' || (!resolvedRelayFinalsRaw && !prelimTimeRaw && !isRelayDq);
+      // Per-row detection so mid-meet files handle both completed Day 1 relays (with finalsTimeRaw)
+      // and upcoming Day 2 seeded relays (no finalsTimeRaw) in the same file.
+      const isRelayEntriesRow = !resolvedRelayFinalsRaw && !prelimTimeRaw && !isRelayDq;
 
       const tailZone = line.slice(81, 125).replace(/\s+\d{4}[A-Z]?\s*$/, '').trim();
       const tailTokens = tailZone ? tailZone.split(/\s+/) : [];
