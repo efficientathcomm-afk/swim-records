@@ -705,7 +705,9 @@ function parseSDIFContent(content) {
           courseCode = timeTokens[1].course || timeTokens[0].course;
         }
       } else if (timeTokens.length === 1) {
-        if (meetInfo.fileType === 'entries' || timeTokens[0].offset <= 6) {
+        // Determine per-row by column offset after Swim Date (offset <= 8 = Seed Time; offset 20+ = Finals Time)
+        // because mid-meet exports leave "01Meet Entries" in A0 while populating Finals on completed events.
+        if (timeTokens[0].offset <= 8) {
           seedTimeRaw = timeTokens[0].clean;
         } else if (hasPrelimTail && normalizedTail[2] === '0' && normalizedTail[3] === '0') {
           prelimTimeRaw = timeTokens[0].clean;
@@ -723,9 +725,7 @@ function parseSDIFContent(content) {
       let prelimPlace = null;
       let points = 0;
 
-      const isMeetEntriesRow =
-        meetInfo.fileType === 'entries' ||
-        (!finalsTimeRaw && !prelimTimeRaw && !swimOffTimeRaw && !isDqLine);
+      const isMeetEntriesRow = !finalsTimeRaw && !prelimTimeRaw && !swimOffTimeRaw && !isDqLine;
 
       const isPrelimFinalsFormat =
         !isMeetEntriesRow &&
@@ -926,8 +926,7 @@ function parseSDIFContent(content) {
       const resolvedRelayFinalsRaw =
         finalsTimeRaw || (relayStatusMatch ? relayStatusMatch[1].toUpperCase() : '');
 
-      const isRelayEntriesRow =
-        meetInfo.fileType === 'entries' || (!resolvedRelayFinalsRaw && !prelimTimeRaw && !isRelayDq);
+      const isRelayEntriesRow = !resolvedRelayFinalsRaw && !prelimTimeRaw && !isRelayDq;
 
       const tailZone = line.slice(81, 125).replace(/\s+\d{4}[A-Z]?\s*$/, '').trim();
       const tailTokens = tailZone ? tailZone.split(/\s+/) : [];
