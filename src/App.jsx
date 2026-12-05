@@ -705,10 +705,7 @@ function parseSDIFContent(content) {
           courseCode = timeTokens[1].course || timeTokens[0].course;
         }
       } else if (timeTokens.length === 1) {
-        // In SDIF D0: Seed Time starts at offset 0-2 right after Swim Date (cols 89-96);
-        // Finals Time starts at offset 20+ (cols 116-123). Use offset—NOT A0 header—because
-        // mid-meet exports keep "01Meet Entries" in A0 while populating Finals at offset 20+!
-        if (timeTokens[0].offset <= 8) {
+        if (meetInfo.fileType === 'entries' || timeTokens[0].offset <= 6) {
           seedTimeRaw = timeTokens[0].clean;
         } else if (hasPrelimTail && normalizedTail[2] === '0' && normalizedTail[3] === '0') {
           prelimTimeRaw = timeTokens[0].clean;
@@ -726,16 +723,16 @@ function parseSDIFContent(content) {
       let prelimPlace = null;
       let points = 0;
 
-      // Determine row type per line (NOT from A0 header) so mid-meet files parse both
-      // completed Day 1 results and upcoming Day 2 seeded entries in the same file.
-      const isMeetEntriesRow = !finalsTimeRaw && !prelimTimeRaw && !swimOffTimeRaw && !isDqLine;
+      const isMeetEntriesRow =
+        meetInfo.fileType === 'entries' ||
+        (!finalsTimeRaw && !prelimTimeRaw && !swimOffTimeRaw && !isDqLine);
 
       const isPrelimFinalsFormat =
         !isMeetEntriesRow &&
         !isSpecialUnscoredEvent &&
         !isTimedFinalTail &&
         (Boolean(prelimTimeRaw) || hasPrelimTail);
-      
+
       if (isMeetEntriesRow) {
         // Exact 1-based SDIF D0 Seeded Meet Entries columns:
         // Cols 127-130 = Seed/Prelim Heat, Cols 131-132 = Seed/Prelim Lane
@@ -929,9 +926,8 @@ function parseSDIFContent(content) {
       const resolvedRelayFinalsRaw =
         finalsTimeRaw || (relayStatusMatch ? relayStatusMatch[1].toUpperCase() : '');
 
-      // Per-row detection so mid-meet files handle both completed Day 1 relays (with finalsTimeRaw)
-      // and upcoming Day 2 seeded relays (no finalsTimeRaw) in the same file.
-      const isRelayEntriesRow = !resolvedRelayFinalsRaw && !prelimTimeRaw && !isRelayDq;
+      const isRelayEntriesRow =
+        meetInfo.fileType === 'entries' || (!resolvedRelayFinalsRaw && !prelimTimeRaw && !isRelayDq);
 
       const tailZone = line.slice(81, 125).replace(/\s+\d{4}[A-Z]?\s*$/, '').trim();
       const tailTokens = tailZone ? tailZone.split(/\s+/) : [];
@@ -961,13 +957,13 @@ function parseSDIFContent(content) {
       let prelimPlace = null;
       let points = 0;
 
-if (isRelayEntriesRow) {
+      if (isRelayEntriesRow) {
         // Exact 1-based SDIF E0 Seeded Meet Entries columns:
-        // Cols 85-87 = Seed/Prelim Heat, Cols 88-89 = Seed/Prelim Lane
-        // Cols 93-95 = Finals Heat, Cols 96-97 = Finals Lane
-        const sRelHeat = sliceCol(line, 85, 87);
-        const sRelLane = sliceCol(line, 88, 89);
-        const fRelHeat = sliceCol(line, 93, 95);
+        // Cols 86-89 = Seed/Prelim Heat, Cols 90-91 = Seed/Prelim Lane
+        // Cols 92-95 = Finals Heat, Cols 96-97 = Finals Lane
+        const sRelHeat = sliceCol(line, 86, 89);
+        const sRelLane = sliceCol(line, 90, 91);
+        const fRelHeat = sliceCol(line, 92, 95);
         const fRelLane = sliceCol(line, 96, 97);
 
         const pH = /^\d+$/.test(sRelHeat) && sRelHeat !== '0' ? sRelHeat : '';
@@ -4517,6 +4513,7 @@ export default function App() {
     ctx.fillText(fullEventHeading, marginX + 28, 134, maxTitleWidth);
 
     if (headerMarkItems.length > 0) {
+      ctx.save();
       const maxShown = Math.min(headerMarkItems.length, 3);
       const pillH = maxShown === 1 ? 56 : maxShown === 2 ? 46 : 36;
       const pillGap = maxShown === 3 ? 6 : 8;
@@ -4545,11 +4542,9 @@ export default function App() {
         // Solid dark backing badge so text is crisp on both Full Slate and Transparent Key
         roundRectPath(px, py, pillW, pillH, 10);
         ctx.fillStyle =
-          themeMode === 'transparent'
-            ? 'rgba(2, 6, 23, 0.96)'
-            : 'rgba(2, 6, 23, 0.72)';
+          themeMode === 'transparent' ? '#020617' : 'rgba(2, 6, 23, 0.72)';
         ctx.fill();
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 2;
         ctx.strokeStyle = item.accent;
         ctx.stroke();
 
@@ -4580,6 +4575,7 @@ export default function App() {
           pillW - 28
         );
       });
+      ctx.restore();
     }
 
     // All-Time Rank Lookup for Callout Pills
