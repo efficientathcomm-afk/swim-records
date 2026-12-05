@@ -914,11 +914,11 @@ function parseSDIFContent(content) {
           ? formatSdifDate(rawRelayDate)
           : '';
       // Exact 1-based SDIF E0 time columns (verified against Gettysburg Invite .cl2):
-      // Cols 47-54 = Seed Time, Cols 56-63 = Prelim Time, Cols 68-79 = Finals Time
+      // Cols 47-54 = Seed Time, Cols 56-63 = Prelim Time, Cols 68-80 = Finals Time
       const seedTimeRaw = sliceCol(line, 47, 54);
       const prelimTimeRaw = sliceCol(line, 56, 63);
-      const finalsTimeRaw = sliceCol(line, 68, 79);
-      const courseCode = sliceCol(line, 80, 81) || sliceCol(line, 55, 55);
+      const finalsTimeRaw = sliceCol(line, 68, 80);
+      const courseCode = sliceCol(line, 81, 81) || sliceCol(line, 55, 55);
       const relayStatusMatch = line
         .slice(55, 83)
         .match(/\b(DQ|SCR|NS)[YSL]?\b/i);
