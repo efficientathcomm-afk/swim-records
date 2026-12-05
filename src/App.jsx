@@ -913,11 +913,9 @@ function parseSDIFContent(content) {
         /^\d{8}$/.test(rawRelayDate) && rawRelayDate !== '00000000'
           ? formatSdifDate(rawRelayDate)
           : '';
-      // Exact 1-based SDIF E0 time columns (verified against Gettysburg Invite .cl2):
-      // Cols 47-54 = Seed Time, Cols 56-63 = Prelim Time, Cols 68-80 = Finals Time
-      const seedTimeRaw = sliceCol(line, 47, 54);
+      const seedTimeRaw = sliceCol(line, 47, 54) || sliceCol(line, 59, 67);
       const prelimTimeRaw = sliceCol(line, 56, 63);
-      const finalsTimeRaw = sliceCol(line, 68, 80);
+      const finalsTimeRaw = sliceCol(line, 72, 80);
       const courseCode = sliceCol(line, 81, 81) || sliceCol(line, 55, 55);
       const relayStatusMatch = line
         .slice(55, 83)
@@ -958,14 +956,14 @@ function parseSDIFContent(content) {
       let prelimPlace = null;
       let points = 0;
 
-if (isRelayEntriesRow) {
+      if (isRelayEntriesRow) {
         // Exact 1-based SDIF E0 Seeded Meet Entries columns (verified against Gettysburg Invite .cl2):
-        // Cols 87-89 = Seed/Prelim Heat, Cols 90-91 = Seed/Prelim Lane
-        // Cols 94-96 = Finals Heat, Cols 97-98 = Finals Lane
-        const sRelHeat = sliceCol(line, 87, 89);
-        const sRelLane = sliceCol(line, 90, 91);
-        const fRelHeat = sliceCol(line, 94, 96);
-        const fRelLane = sliceCol(line, 97, 98);
+        // Col 87 = Seed/Prelim Heat, Col 89 = Seed/Prelim Lane
+        // Col 95 = Finals Heat, Col 97 = Finals Lane
+        const sRelHeat = sliceCol(line, 85, 87);
+        const sRelLane = sliceCol(line, 88, 89);
+        const fRelHeat = sliceCol(line, 93, 95);
+        const fRelLane = sliceCol(line, 96, 97);
 
         const pH = /^\d+$/.test(sRelHeat) && sRelHeat !== '0' ? sRelHeat : '';
         const pL = /^\d+$/.test(sRelLane) && sRelLane !== '0' ? sRelLane : '';
