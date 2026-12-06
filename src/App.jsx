@@ -10506,6 +10506,11 @@ export default function App() {
                             return (
                               <tr
                                 key={`${row.id}-${rowIndex}`}
+                                style={
+                                  isCurrentSeasonMark
+                                    ? { boxShadow: 'inset 4px 0 0 #0284c7' }
+                                    : undefined
+                                }
                                 className={rankNumber === 1 ? 'bg-amber-50/40' : 'hover:bg-slate-50'}
                               >
                                 <td className="py-3 px-4 font-black text-slate-900 whitespace-nowrap">
