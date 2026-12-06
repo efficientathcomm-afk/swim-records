@@ -10462,6 +10462,10 @@ export default function App() {
                               ? Number(row.rank)
                               : rowIndex + 1;
                             const isTiedRow = Boolean(row.isTied);
+                            const isCurrentSeasonMark = currentSeasonInfo.isCurrentSeasonDate(
+                              row.date,
+                              row.dateObj
+                            );
                             const athRecord = resolveMasterAthlete(row.swimmerName);
                             const canonicalSwimmerKey = normalizeSwimmerKey(
                               athRecord ? athRecord.canonicalName : row.swimmerName
