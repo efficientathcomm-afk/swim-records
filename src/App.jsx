@@ -10467,6 +10467,42 @@ export default function App() {
                               athRecord ? athRecord.canonicalName : row.swimmerName
                             );
                             const isActiveSwimmer = activeRosterKeys.has(canonicalSwimmerKey);
+                            const placeUpper = String(row.place || '').trim().toUpperCase();
+                            const roundClean = String(row.round || '').trim().toLowerCase();
+                            const isPrelimMark =
+                              roundClean === 'prelims' ||
+                              roundClean === 'prelim' ||
+                              roundClean === 'sf';
+                            const isRelayLeadOffMark =
+                              row.swimType === 'RELAY_LEADOFF' ||
+                              placeUpper === 'R' ||
+                              placeUpper === 'LR';
+                            const isSplitMark =
+                              row.swimType === 'INTERMEDIATE_SPLIT' || placeUpper === 'S';
+                            const splitOriginLabel = (() => {
+                              if (!isSplitMark) return 'S';
+                              const ctx = String(row.splitContext || '').trim();
+                              if (!ctx) return 'S';
+                              // Parse "1000 Split in Women 1650 Freestyle" or "Lead-Off (Women 400 Medley Relay)"
+                              const inMatch = ctx.match(/\bin\s+(?:Women|Men)?\s*(.+)$/i);
+                              const rawRace = inMatch
+                                ? inMatch[1]
+                                : ctx.replace(/^(Women|Men)\s+/i, '');
+                              const compactRace = rawRace
+                                .replace(/\bFreestyle\b/i, 'Free')
+                                .replace(/\bBackstroke\b/i, 'Back')
+                                .replace(/\bBreaststroke\b/i, 'Breast')
+                                .replace(/\bButterfly\b/i, 'Fly')
+                                .replace(/\bIndividual Medley\b/i, 'IM')
+                                .trim();
+                              if (
+                                !compactRace ||
+                                /^Intermediate Distance Split$/i.test(compactRace)
+                              ) {
+                                return 'S';
+                              }
+                              return `S (${compactRace})`;
+                            })();
                             return (
                               <tr
                                 key={`${row.id}-${rowIndex}`}
