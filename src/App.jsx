@@ -1912,6 +1912,7 @@ export default function App() {
   const [profileSwimmerName, setProfileSwimmerName] = useState(null);
   const [profileChartEventKey, setProfileChartEventKey] = useState('');
   const [profileCurrentSeasonOnly, setProfileCurrentSeasonOnly] = useState(false);
+  const [profileHideSplits, setProfileHideSplits] = useState(false);
 
   // File Input Refs
   const fileInputRef = useRef(null);
@@ -7510,9 +7511,14 @@ export default function App() {
       .filter((ev) => !profileCurrentSeasonOnly || ev.swims.length > 0)
       .sort((a, b) => a.eventLabel.localeCompare(b.eventLabel));
 
-    const chronologicalLog = [...allRows].sort((a, b) =>
+    const filteredLogRows = profileHideSplits
+      ? allRows.filter((r) => !isSplitRow(r))
+      : allRows;
+
+    const chronologicalLog = [...filteredLogRows].sort((a, b) =>
       (b.date || '').localeCompare(a.date || '')
     );
+
 
     const activeMeetSwims = parsedData
       ? parsedData.individualResults.filter((entry) => {
@@ -7549,6 +7555,7 @@ export default function App() {
     profileSwimmerName,
     profileChartEventKey,
     profileCurrentSeasonOnly,
+    profileHideSplits,
     historicalRecords,
     masterRoster,
     parsedData,
@@ -17209,17 +17216,28 @@ export default function App() {
 
             {/* Modal Scrollable Content */}
             <div className="p-5 sm:p-6 overflow-y-auto space-y-6">
-              {/* Season Filter Toolbar */}
+              {/* Season & Split Filter Toolbar */}
               <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs">
-                <label className="inline-flex items-center gap-2 font-bold text-slate-800 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={profileCurrentSeasonOnly}
-                    onChange={(e) => setProfileCurrentSeasonOnly(e.target.checked)}
-                    className="rounded text-cyan-600 focus:ring-cyan-500"
-                  />
-                  <span>Current Season Only (Progression Graph, Wins &amp; Swim Log)</span>
-                </label>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                  <label className="inline-flex items-center gap-2 font-bold text-slate-800 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={profileCurrentSeasonOnly}
+                      onChange={(e) => setProfileCurrentSeasonOnly(e.target.checked)}
+                      className="rounded text-cyan-600 focus:ring-cyan-500"
+                    />
+                    <span>Current Season Only (Progression Graph, Wins &amp; Swim Log)</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 font-bold text-slate-800 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={profileHideSplits}
+                      onChange={(e) => setProfileHideSplits(e.target.checked)}
+                      className="rounded text-cyan-600 focus:ring-cyan-500"
+                    />
+                    <span>Hide Split Marks</span>
+                  </label>
+                </div>
                 <span className="text-[11px] text-slate-500 font-mono">
                   {profileCurrentSeasonOnly
                     ? `${activeSwimmerProfile.totalLoggedSwims} season swims of ${activeSwimmerProfile.totalCareerSwims} career`
