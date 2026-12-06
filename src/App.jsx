@@ -10503,10 +10503,46 @@ export default function App() {
                                   {row.time}
                                 </td>
                                 <td className="py-3 px-4 text-slate-700">
-                                  {row.competition || '—'}
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span>{row.competition || '—'}</span>
+                                    {isPrelimMark && (
+                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider bg-purple-100 text-purple-800 border border-purple-200">
+                                        PRELIM
+                                      </span>
+                                    )}
+                                    {isRelayLeadOffMark && (
+                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider bg-cyan-100 text-cyan-800 border border-cyan-200">
+                                        RELAY
+                                      </span>
+                                    )}
+                                    {isSplitMark && (
+                                      <span
+                                        title={row.splitContext || 'Intermediate Split'}
+                                        className="px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-wide bg-amber-100 text-amber-900 border border-amber-300"
+                                      >
+                                        {splitOriginLabel}
+                                      </span>
+                                    )}
+                                  </div>
                                 </td>
-                                <td className="py-3 px-4 font-mono text-slate-500">
-                                  {formatDisplayDateMDY(row.date)}
+                                <td className="py-3 px-4 font-mono text-slate-500 whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <span
+                                      className={
+                                        isCurrentSeasonMark ? 'font-bold text-slate-800' : ''
+                                      }
+                                    >
+                                      {formatDisplayDateMDY(row.date)}
+                                    </span>
+                                    {isCurrentSeasonMark && (
+                                      <span
+                                        title="Set during the current season"
+                                        className="px-1.5 py-0.5 rounded text-[9px] font-sans font-extrabold uppercase tracking-wider bg-sky-100 text-sky-800 border border-sky-300"
+                                      >
+                                        {currentSeasonInfo.label}
+                                      </span>
+                                    )}
+                                  </div>
                                 </td>
                               </tr>
                             );
