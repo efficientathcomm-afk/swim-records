@@ -10521,7 +10521,7 @@ export default function App() {
                                   <span className="inline-flex items-center gap-1.5">
                                     <span>#{rankNumber}</span>
                                     {isTiedRow && (
-                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300">
+                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider bg-rose-100 text-rose-900 border border-rose-300">
                                         TIE
                                       </span>
                                     )}
