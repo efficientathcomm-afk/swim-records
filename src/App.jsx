@@ -2578,50 +2578,50 @@ export default function App() {
         }
       };
 
-      // A. Prelim Swim (when prelimTime is present — captures both finalists' prelims & prelim-only swimmers)
       if (isValidTimeStr(entry.prelimTime)) {
         const pSec = timeToSeconds(entry.prelimTime);
         if (pSec !== null && pSec > 0) {
-          const pSplits =
-            entry.prelimSplits && entry.prelimSplits.length > 0
-              ? entry.prelimSplits
-              : !isValidTimeStr(entry.finalsOnlyTime)
-              ? entry.splits
-              : [];
           pushRoundSwim({
             roundName: 'Prelims',
             rawTime: entry.prelimTime,
             secVal: pSec,
             placeVal: entry.prelimPlace,
-            splitsArr: pSplits,
+            splitsArr:
+              entry.prelimSplits && entry.prelimSplits.length > 0
+                ? entry.prelimSplits
+                : !entry.finalsOnlyTime
+                ? entry.splits
+                : [],
             idSuffix: 'P',
           });
         }
       }
-      // B. Finals or Swim-Off Swim (true finals/swim-off time + overall place)
-      const effectiveFinalsStr = entry.prelimTime ? entry.finalsOnlyTime : entry.finalsTime;
-      if (isValidTimeStr(effectiveFinalsStr)) {
-        const fSec = timeToSeconds(effectiveFinalsStr);
+
+      const effectiveFinals = entry.prelimTime ? entry.finalsOnlyTime : entry.finalsTime;
+      if (isValidTimeStr(effectiveFinals)) {
+        const fSec = timeToSeconds(effectiveFinals);
         if (fSec !== null && fSec > 0) {
-          const fSplits =
-            entry.finalsSplits && entry.finalsSplits.length > 0
-              ? entry.finalsSplits
-              : entry.splits;
-          const isSwimOffRow = Boolean(entry.isSwimOff || entry.swimOffTime);
-          const isTimeTrialRow = Boolean(entry.isTimeTrial);
+          const finalRoundLabel = entry.isTimeTrial
+            ? 'Time Trial'
+            : entry.isSwimOff
+            ? 'Swim-Off'
+            : 'Finals';
           pushRoundSwim({
-            roundName: isSwimOffRow ? 'Swim-Off' : isTimeTrialRow ? 'Time Trial' : 'Finals',
-            rawTime: effectiveFinalsStr,
+            roundName: finalRoundLabel,
+            rawTime: effectiveFinals,
             secVal: fSec,
-            placeVal: isSwimOffRow || isTimeTrialRow ? '' : entry.place,
-            splitsArr: fSplits,
-            idSuffix: isSwimOffRow ? 'SO' : isTimeTrialRow ? 'TT' : 'F',
+            placeVal: entry.isTimeTrial || entry.isSwimOff ? null : entry.place,
+            splitsArr:
+              entry.finalsSplits && entry.finalsSplits.length > 0
+                ? entry.finalsSplits
+                : entry.splits,
+            idSuffix: 'F',
           });
         }
       }
     });
 
-    // 2. Relay Lead-Offs (R) & Relay Team Wins (Finals overall place === 1 only)
+    // 2. Relay Team Marks (for All-Time Relay Top-10), Relay Lead-Offs (R), & Relay Team Wins (Place === 1)
     parsedData.relayResults.forEach((entry) => {
       if (entry.teamCode !== targetCode) return;
       if (!entry.legs || entry.legs.length === 0) return;
@@ -2633,6 +2633,64 @@ export default function App() {
         : 'Freestyle';
       const legEvLabel = `${entry.genderLabel} ${legDist} ${legStroke}`;
       const relayNaturalDate = normalizeDateIso(entry.swimDate) || defaultMeetDate;
+
+      const effectiveRelFinals = entry.prelimTime ? entry.finalsOnlyTime : entry.finalsTime;
+      if (isValidTimeStr(effectiveRelFinals)) {
+        const relaySec = timeToSeconds(effectiveRelFinals);
+        if (relaySec !== null && relaySec > 0) {
+          const legBreakdown = calculateRelayLegBreakdown(entry);
+          const resolvedLegNames = legBreakdown
+            .map((leg) => {
+              if (!leg.swimmerName) return '';
+              const displaySwimmer = formatSwimmerDisplay(leg.swimmerName, leg.preferredFirst);
+              const matchedAth = resolveMasterAthlete(displaySwimmer);
+              return matchedAth ? matchedAth.canonicalName : displaySwimmer;
+            })
+            .filter(Boolean);
+
+          const lineupLabel =
+            resolvedLegNames.length > 0
+              ? resolvedLegNames.join(', ')
+              : entry.relayTitle || `${finalComp} Relay`;
+          const lineupKey = normalizeSwimmerKey(lineupLabel);
+          const relEvResolved = registerSwimmerAndEvent(
+            lineupLabel,
+            entry.genderLabel,
+            entry.eventLabel
+          );
+          const relRowId = `cl2-rel-${entry.id}`;
+          const relDate = resolveRowDate(relRowId, entry.eventNumber, relayNaturalDate);
+          const relPlaceStr =
+            !entry.isTimeTrial && entry.place ? String(entry.place) : '';
+          const relHash = `${lineupKey}|${relEvResolved.finalEvKey}|${relaySec.toFixed(2)}|${relDate}|${relayRoundName}|${relPlaceStr}`;
+          const isRelDuplicate = existingHashes.has(relHash);
+
+          rows.push({
+            id: relRowId,
+            eventNumber: entry.eventNumber,
+            swimmerName: lineupLabel,
+            swimmerKey: lineupKey,
+            relayLegs: resolvedLegNames,
+            classYear: '',
+            eventKey: relEvResolved.finalEvKey,
+            eventLabel: relEvResolved.finalEvLabel,
+            time: effectiveRelFinals,
+            seconds: relaySec,
+            date: relDate,
+            dateObj: parseFlexibleDate(relDate),
+            location: finalLoc,
+            competition: finalComp,
+            round: relayRoundName,
+            place: relPlaceStr,
+            swimType: 'RELAY_TEAM',
+            isOfficial: true,
+            splitContext: `"${entry.relayLetter || 'A'}" Relay`,
+            source: 'cl2_relay',
+            isDuplicate: isRelDuplicate,
+            selected: !isRelDuplicate && !excludedMeetCommitIds.has(relRowId),
+          });
+        }
+      }
 
       const extractLeadOffForRound = (roundName, splitsSelector) => {
         const roundRelay = {
@@ -2703,7 +2761,6 @@ export default function App() {
         l.finalsSplits && l.finalsSplits.length > 0 ? l.finalsSplits : l.splits || []
       );
 
-      const effectiveRelFinals = entry.prelimTime ? entry.finalsOnlyTime : entry.finalsTime;
       if (!entry.isTimeTrial && Number(entry.place) === 1 && isValidTimeStr(effectiveRelFinals)) {
         const relaySec = timeToSeconds(effectiveRelFinals);
         if (relaySec !== null) {
