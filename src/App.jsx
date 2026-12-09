@@ -2305,20 +2305,29 @@ export default function App() {
     const nextHist = historicalRecords.map((item) => (item.id === rec.id ? updatedRec : item));
     updateHistoricalRecords(nextHist, [updatedRec], false);
     setEditingDbRowId(null);
-    setBenchmarkStatusMsg(`Saved changes to ${cleanName} — ${nextEvLabel} (${cleanTime}).`);
+    setBenchmarkStatusMsg(
+      `Updated record for ${cleanName} (${nextEvLabel} — ${cleanTime}).`
+    );
   };
 
-  // Master List Lookups (must be defined before useMemo hooks that invoke them)
+  // Master List Lookups (O(1) Indexed Maps for instant resolution across large databases)
+  const masterAthleteIndex = useMemo(() => {
+    const byKey = new Map();
+    masterRoster.forEach((ath) => {
+      const cKey = normalizeSwimmerKey(ath.canonicalName);
+      if (cKey && !byKey.has(cKey)) byKey.set(cKey, ath);
+      (ath.aliases || []).forEach((al) => {
+        const aKey = normalizeSwimmerKey(al);
+        if (aKey && !byKey.has(aKey)) byKey.set(aKey, ath);
+      });
+    });
+    return byKey;
+  }, [masterRoster]);
+
   const resolveMasterAthlete = (rawName) => {
     const key = normalizeSwimmerKey(rawName);
     if (!key) return null;
-    return (
-      masterRoster.find(
-        (ath) =>
-          normalizeSwimmerKey(ath.canonicalName) === key ||
-          (ath.aliases || []).some((al) => normalizeSwimmerKey(al) === key)
-      ) || null
-    );
+    return masterAthleteIndex.get(key) || null;
   };
 
   const resolveMasterCompetition = (rawComp, rawDate = '') => {
@@ -2370,7 +2379,13 @@ export default function App() {
 
   // Build staged rows & unmatched Master List items for the loaded .cl2 meet (Section 5)
   const meetCommitPreview = useMemo(() => {
-    if (!parsedData || !selectedTeam || selectedTeam === 'ALL') {
+    if (
+      activeSection !== 'postmeet' ||
+      postMeetSubTab !== 'meet' ||
+      !parsedData ||
+      !selectedTeam ||
+      selectedTeam === 'ALL'
+    ) {
       return {
         rows: [],
         meetDays: [],
@@ -2829,10 +2844,13 @@ export default function App() {
       unmatchedEvents: Array.from(unmatchedEventsMap.values()),
     };
   }, [
+    activeSection,
+    postMeetSubTab,
     parsedData,
     selectedTeam,
     historicalRecords,
     masterRoster,
+    masterAthleteIndex,
     masterCompetitions,
     masterEvents,
     includeSplitsOnCommit,
@@ -5209,17 +5227,17 @@ export default function App() {
     return filteredSortedDbRecords.slice(start, start + dbPageSize);
   }, [filteredSortedDbRecords, safeDbPage, dbPageSize]);
 
-  const handleDbSort = (key) => {
-    setDbSortConfig((prev) => ({
-      key,
-      direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc',
-    }));
-    setDbPage(1);
-  };
-
-  // Detect Exact Duplicates & Near-Match Conflicts (same athlete + event + time within ±2 days)
+  // Detect Exact Duplicates & Near-Match Conflicts (only runs when scanner is opened)
   const duplicateDbClusters = useMemo(() => {
-    if (!historicalRecords || historicalRecords.length < 2) return [];
+    if (
+      activeSection !== 'history' ||
+      historySubTab !== 'database' ||
+      !showDbDuplicateScanner ||
+      !historicalRecords ||
+      historicalRecords.length < 2
+    ) {
+      return [];
+    }
 
     const byKey = new Map();
     historicalRecords.forEach((rec) => {
@@ -5290,10 +5308,19 @@ export default function App() {
         if (a.isExactDuplicate !== b.isExactDuplicate) return a.isExactDuplicate ? -1 : 1;
         return compareByLastName(a.swimmerName, b.swimmerName);
       });
-  }, [historicalRecords, masterRoster]);
+  }, [
+    activeSection,
+    historySubTab,
+    showDbDuplicateScanner,
+    historicalRecords,
+    masterAthleteIndex,
+  ]);
 
   // All-Time Career Wins Leaderboard (Individual + Relay Finals Wins, optional Competition filter)
   const allTimeWinsLeaderboard = useMemo(() => {
+    if (activeSection !== 'records' || recordBookSubTab !== 'wins') {
+      return [];
+    }
     const activeSet = new Set(
       masterRoster
         .filter((a) => a.isActive)
@@ -5448,8 +5475,11 @@ export default function App() {
         }
       });
   }, [
+    activeSection,
+    recordBookSubTab,
     historicalRecords,
     masterRoster,
+    masterAthleteIndex,
     recordBookGender,
     winsActiveOnly,
     winsCurrentSeasonOnly,
@@ -7457,21 +7487,32 @@ export default function App() {
   const currentSeasonInfo = useMemo(() => {
     const start = getCurrentSeasonStart();
     const startYr = start.getFullYear();
-    const endShort = String(startYr + 1).slice(-2);
-    return {
-      start,
-      label: `${startYr}–${endShort}`,
-      isCurrentSeasonDate: (rawDate, dateObj = null) => {
-        const d = dateObj || parseFlexibleDate(rawDate);
-        return Boolean(d && d >= start);
-      },
+    const shortEndYr = String(startYr + 1).slice(-2);
+    const label = `${startYr}–${shortEndYr}`;
+    const isCurrentSeasonDate = (dateStr, dateObj = null) => {
+      const d = dateObj || parseFlexibleDate(dateStr);
+      return Boolean(d && d >= start);
     };
+    return { start, label, isCurrentSeasonDate };
   }, []);
 
-  // Tab-Delimited InDesign Meet Notes Generator (Season Wins & Season/Career Bests)
+  // Tab-Delimited InDesign Meet Notes Generator (only computes when InDesign tab is active)
   const inDesignReports = useMemo(() => {
     const seasonStart = getCurrentSeasonStart();
     const seasonShortLabel = String(currentSeasonInfo?.label || '2026–27').replace('–', '-');
+
+    if (activeSection !== 'postmeet' || postMeetSubTab !== 'indesign') {
+      return {
+        seasonShortLabel: String(seasonShortLabel || ''),
+        totalWinsText: '',
+        indWinsByDateText: '',
+        totalRelayWinsText: '',
+        relayWinsByDateText: '',
+        multipleWinsText: '',
+        seasonCareerBestsText: '',
+        allCombinedText: '',
+      };
+    }
 
     const isInCurrentSeason = (r) => {
       const d = r.dateObj || parseFlexibleDate(r.date);
@@ -7915,7 +7956,14 @@ export default function App() {
       seasonCareerBestsText: String(seasonCareerBestsText || ''),
       allCombinedText: String(allCombinedText || ''),
     };
-  }, [historicalRecords, masterRoster, currentSeasonInfo]);
+  }, [
+    activeSection,
+    postMeetSubTab,
+    historicalRecords,
+    masterRoster,
+    masterAthleteIndex,
+    currentSeasonInfo,
+  ]);
 
   const handleCopyInDesignBlock = (key, text) => {
     navigator.clipboard.writeText(String(text || '')).then(() => {
