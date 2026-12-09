@@ -1676,6 +1676,8 @@ export default function App() {
   // Primary Navigation ('home' | 'history' | 'records' | 'inmeet' | 'import' | 'postmeet')
   const [activeSection, setActiveSection] = useState('home');
   const [historySubTab, setHistorySubTab] = useState('import'); // 'import' | 'roster' | 'competitions' | 'events' | 'database'
+  const [postMeetSubTab, setPostMeetSubTab] = useState('meet'); // 'meet' | 'indesign'
+  const [copiedInDesignKey, setCopiedInDesignKey] = useState('');
   const [includeSplitsOnCommit, setIncludeSplitsOnCommit] = useState(false);
 
   // Active Meet State
@@ -7452,6 +7454,457 @@ export default function App() {
     });
   };
 
+  const currentSeasonInfo = useMemo(() => {
+    const start = getCurrentSeasonStart();
+    const startYr = start.getFullYear();
+    const endShort = String(startYr + 1).slice(-2);
+    return {
+      start,
+      label: `${startYr}–${endShort}`,
+      isCurrentSeasonDate: (rawDate, dateObj = null) => {
+        const d = dateObj || parseFlexibleDate(rawDate);
+        return Boolean(d && d >= start);
+      },
+    };
+  }, []);
+
+  // Tab-Delimited InDesign Meet Notes Generator (Season Wins & Season/Career Bests)
+  const inDesignReports = useMemo(() => {
+    const seasonStart = getCurrentSeasonStart();
+    const seasonShortLabel = String(currentSeasonInfo?.label || '2026–27').replace('–', '-');
+
+    const isInCurrentSeason = (r) => {
+      const d = r.dateObj || parseFlexibleDate(r.date);
+      return Boolean(d && d >= seasonStart);
+    };
+
+    const seasonRows = historicalRecords.filter(isInCurrentSeason);
+
+    const resolveGenderForRecord = (r) => {
+      const evLow = String(r.eventKey || r.eventLabel || '').toLowerCase();
+      if (evLow.startsWith('men')) return 'Men';
+      if (evLow.startsWith('women')) return 'Women';
+      const ath = resolveMasterAthlete(r.swimmerName);
+      if (ath?.gender) return ath.gender;
+      return '';
+    };
+
+    const stripGenderPrefix = (evLabel) =>
+      String(evLabel || '')
+        .replace(/^(Women|Men)\s+/i, '')
+        .trim();
+
+    const isFinalsFirstPlace = (r) => {
+      if (String(r.place || '').trim() !== '1') return false;
+      const rnd = String(r.round || 'Finals').toLowerCase();
+      return rnd !== 'prelims' && rnd !== 'time trial' && rnd !== 'swim-off';
+    };
+
+    // 1. TOTAL INDIVIDUAL WINS (Men's Table, then Women's Table — Individual only)
+    //    - By Swimmer: Swimmer\tTotal
+    //    - By Event: Event\tTotal
+    const buildIndividualTotalWinsText = () => {
+      const blocks = ['TOTAL WINS'];
+      ['Men', 'Women'].forEach((gender) => {
+        const indWins = seasonRows.filter((r) => {
+          if (!isFinalsFirstPlace(r)) return false;
+          const evLow = String(r.eventKey || r.eventLabel || '').toLowerCase();
+          const isRel =
+            r.swimType === 'RELAY_WIN' || r.swimType === 'RELAY_TEAM' || evLow.includes('relay');
+          if (isRel) return false;
+          return resolveGenderForRecord(r) === gender;
+        });
+
+        const bySwimmer = new Map();
+        const byEvent = new Map();
+
+        indWins.forEach((r) => {
+          const ath = resolveMasterAthlete(r.swimmerName);
+          const name = ath ? ath.canonicalName : r.swimmerName;
+          bySwimmer.set(name, (bySwimmer.get(name) || 0) + 1);
+
+          const evShort = stripGenderPrefix(r.eventLabel || toTitleEventLabel(r.eventKey));
+          byEvent.set(evShort, (byEvent.get(evShort) || 0) + 1);
+        });
+
+        const swimmerLines = Array.from(bySwimmer.entries())
+          .sort((a, b) => b[1] - a[1] || compareByLastName(a[0], b[0]))
+          .map(([name, cnt]) => `${name}\t${cnt}`);
+
+        const eventLines = Array.from(byEvent.entries())
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .map(([ev, cnt]) => `${ev}\t${cnt}`);
+
+        blocks.push(`${gender.toUpperCase()} - BY SWIMMER`);
+        blocks.push(swimmerLines.length > 0 ? swimmerLines.join('\n') : 'None\t0');
+        blocks.push('');
+        blocks.push(`${gender.toUpperCase()} - BY EVENT`);
+        blocks.push(eventLines.length > 0 ? eventLines.join('\n') : 'None\t0');
+        blocks.push('');
+      });
+      return blocks.join('\n').trim();
+    };
+
+    // 2. INDIVIDUAL WINS BY DATE (Men's Table, then Women's Table)
+    //    Swimmer\tDate\tEvent\tTime
+    const buildIndividualWinsByDateText = () => {
+      const blocks = ['INDIVIDUAL WINS BY DATE'];
+      ['Men', 'Women'].forEach((gender) => {
+        const indWins = seasonRows
+          .filter((r) => {
+            if (!isFinalsFirstPlace(r)) return false;
+            const evLow = String(r.eventKey || r.eventLabel || '').toLowerCase();
+            const isRel =
+              r.swimType === 'RELAY_WIN' ||
+              r.swimType === 'RELAY_TEAM' ||
+              evLow.includes('relay');
+            if (isRel) return false;
+            return resolveGenderForRecord(r) === gender;
+          })
+          .map((r) => {
+            const ath = resolveMasterAthlete(r.swimmerName);
+            const name = ath ? ath.canonicalName : r.swimmerName;
+            return {
+              ...r,
+              canonicalSwimmer: name,
+            };
+          })
+          .sort(
+            (a, b) =>
+              compareByLastName(a.canonicalSwimmer, b.canonicalSwimmer) ||
+              String(a.date || '').localeCompare(String(b.date || '')) ||
+              String(a.eventLabel || '').localeCompare(String(b.eventLabel || ''))
+          );
+
+        blocks.push(gender.toUpperCase());
+        if (indWins.length === 0) {
+          blocks.push('None\t-\t-\t-');
+        } else {
+          indWins.forEach((r) => {
+            const evShort = stripGenderPrefix(r.eventLabel || toTitleEventLabel(r.eventKey));
+            blocks.push(
+              `${r.canonicalSwimmer}\t${formatDisplayDateMDY(r.date)}\t${evShort}\t${r.time}`
+            );
+          });
+        }
+        blocks.push('');
+      });
+      return blocks.join('\n').trim();
+    };
+
+    // 3. TOTAL RELAY WINS (Men's Table, then Women's Table)
+    //    - By Swimmer: Swimmer\tTotal
+    //    - By Event: Event\tTotal
+    const buildTotalRelayWinsText = () => {
+      const blocks = ['TOTAL RELAY WINS'];
+      ['Men', 'Women'].forEach((gender) => {
+        const bySwimmer = new Map();
+        const byEvent = new Map();
+
+        // By Swimmer from RELAY_WIN records
+        seasonRows.forEach((r) => {
+          if (!isFinalsFirstPlace(r) || r.swimType !== 'RELAY_WIN') return;
+          if (resolveGenderForRecord(r) !== gender) return;
+          const ath = resolveMasterAthlete(r.swimmerName);
+          const name = ath ? ath.canonicalName : r.swimmerName;
+          bySwimmer.set(name, (bySwimmer.get(name) || 0) + 1);
+        });
+
+        // By Event from RELAY_TEAM 1st-place records (deduped if only RELAY_WIN rows exist)
+        const teamRelayWins = seasonRows.filter(
+          (r) =>
+            isFinalsFirstPlace(r) &&
+            r.swimType === 'RELAY_TEAM' &&
+            resolveGenderForRecord(r) === gender
+        );
+
+        if (teamRelayWins.length > 0) {
+          teamRelayWins.forEach((r) => {
+            const evShort = stripGenderPrefix(r.eventLabel || toTitleEventLabel(r.eventKey));
+            byEvent.set(evShort, (byEvent.get(evShort) || 0) + 1);
+          });
+        } else {
+          const seenRelayRaces = new Set();
+          seasonRows.forEach((r) => {
+            if (!isFinalsFirstPlace(r) || r.swimType !== 'RELAY_WIN') return;
+            if (resolveGenderForRecord(r) !== gender) return;
+            const evShort = stripGenderPrefix(r.eventLabel || toTitleEventLabel(r.eventKey));
+            const raceKey = `${evShort}|${r.date}|${r.time}`;
+            if (!seenRelayRaces.has(raceKey)) {
+              seenRelayRaces.add(raceKey);
+              byEvent.set(evShort, (byEvent.get(evShort) || 0) + 1);
+            }
+          });
+        }
+
+        const swimmerLines = Array.from(bySwimmer.entries())
+          .sort((a, b) => b[1] - a[1] || compareByLastName(a[0], b[0]))
+          .map(([name, cnt]) => `${name}\t${cnt}`);
+
+        const eventLines = Array.from(byEvent.entries())
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .map(([ev, cnt]) => `${ev}\t${cnt}`);
+
+        blocks.push(`${gender.toUpperCase()} - BY SWIMMER`);
+        blocks.push(swimmerLines.length > 0 ? swimmerLines.join('\n') : 'None\t0');
+        blocks.push('');
+        blocks.push(`${gender.toUpperCase()} - BY EVENT`);
+        blocks.push(eventLines.length > 0 ? eventLines.join('\n') : 'None\t0');
+        blocks.push('');
+      });
+      return blocks.join('\n').trim();
+    };
+
+    // 4. RELAY WINS BY DATE (Men's Table, then Women's Table)
+    //    Swimmers\tDate\tEvent\tTime
+    const buildRelayWinsByDateText = () => {
+      const blocks = ['RELAY WINS BY DATE'];
+      ['Men', 'Women'].forEach((gender) => {
+        const relWins = seasonRows
+          .filter(
+            (r) =>
+              isFinalsFirstPlace(r) &&
+              r.swimType === 'RELAY_TEAM' &&
+              resolveGenderForRecord(r) === gender
+          )
+          .sort(
+            (a, b) =>
+              String(a.date || '').localeCompare(String(b.date || '')) ||
+              String(a.eventLabel || '').localeCompare(String(b.eventLabel || ''))
+          );
+
+        blocks.push(gender.toUpperCase());
+        if (relWins.length === 0) {
+          blocks.push('None\t-\t-\t-');
+        } else {
+          relWins.forEach((r) => {
+            const lineup = Array.isArray(r.relayLegs) && r.relayLegs.length > 0
+              ? r.relayLegs
+                  .map((legName) => {
+                    const ath = resolveMasterAthlete(legName);
+                    return ath ? ath.canonicalName : legName;
+                  })
+                  .join(', ')
+              : r.swimmerName;
+            const evShort = stripGenderPrefix(r.eventLabel || toTitleEventLabel(r.eventKey));
+            blocks.push(
+              `${lineup}\t${formatDisplayDateMDY(r.date)}\t${evShort}\t${r.time}`
+            );
+          });
+        }
+        blocks.push('');
+      });
+      return blocks.join('\n').trim();
+    };
+
+    // 5. MULTIPLE WINS (Men and Women combined — Double, Triple, Quad Wins per meet date)
+    //    Name\tTotal (Dates)
+    const buildMultipleWinsText = () => {
+      const swimmerDatesMap = new Map();
+
+      seasonRows.forEach((r) => {
+        if (!isFinalsFirstPlace(r) || r.swimType === 'RELAY_TEAM') return;
+        const ath = resolveMasterAthlete(r.swimmerName);
+        const name = ath ? ath.canonicalName : r.swimmerName;
+        const dateKey = normalizeDateIso(r.date || '') || r.date || 'Unknown';
+
+        if (!swimmerDatesMap.has(name)) {
+          swimmerDatesMap.set(name, new Map());
+        }
+        const dateCounts = swimmerDatesMap.get(name);
+        dateCounts.set(dateKey, (dateCounts.get(dateKey) || 0) + 1);
+      });
+
+      const buckets = {
+        2: [],
+        3: [],
+        4: [],
+      };
+
+      swimmerDatesMap.forEach((dateCounts, name) => {
+        const datesByTier = { 2: [], 3: [], 4: [] };
+        dateCounts.forEach((cnt, dStr) => {
+          if (cnt === 2) datesByTier[2].push(dStr);
+          else if (cnt === 3) datesByTier[3].push(dStr);
+          else if (cnt >= 4) datesByTier[4].push(dStr);
+        });
+
+        [2, 3, 4].forEach((tier) => {
+          if (datesByTier[tier].length > 0) {
+            const sortedDates = datesByTier[tier]
+              .sort((a, b) => a.localeCompare(b))
+              .map((d) => formatDisplayDateMDY(d));
+            buckets[tier].push({
+              name,
+              count: sortedDates.length,
+              datesLabel: sortedDates.join(', '),
+            });
+          }
+        });
+      });
+
+      const sections = [
+        { tier: 2, title: 'DOUBLE WINS' },
+        { tier: 3, title: 'TRIPLE WINS' },
+        { tier: 4, title: 'QUAD WINS' },
+      ];
+
+      const lines = ['MULTIPLE WINS'];
+      sections.forEach(({ tier, title }) => {
+        lines.push(title);
+        const rows = buckets[tier].sort(
+          (a, b) => b.count - a.count || compareByLastName(a.name, b.name)
+        );
+        if (rows.length === 0) {
+          lines.push('None\t0');
+        } else {
+          rows.forEach((item) => {
+            lines.push(`${item.name}\t${item.count} (${item.datesLabel})`);
+          });
+        }
+        lines.push('');
+      });
+
+      return lines.join('\n').trim();
+    };
+
+    // 6. SEASON / CAREER BESTS (All Active Men alphabetical, then All Active Women alphabetical)
+    //    Header line: First Last
+    //    Subhead line: \t2026-27\tCareer
+    //    Data rows: Event\tTime (Date) or -\tTime (Date) or Same
+    const buildSeasonCareerBestsText = () => {
+      const blocks = [];
+      const isSplitRow = (r) =>
+        r.swimType === 'INTERMEDIATE_SPLIT' || String(r.place || '').toUpperCase() === 'S';
+      const isLeadOffRow = (r) =>
+        r.swimType === 'RELAY_LEADOFF' ||
+        String(r.place || '').toUpperCase() === 'R' ||
+        String(r.place || '').toUpperCase() === 'LR';
+
+      const formatBestCell = (rec) => {
+        if (!rec) return '-';
+        const tag = isSplitRow(rec) ? ' (S)' : isLeadOffRow(rec) ? ' (R)' : '';
+        return `${rec.time}${tag} (${formatDisplayDateMDY(rec.date)})`;
+      };
+
+      ['Men', 'Women'].forEach((gender) => {
+        const activeSwimmers = masterRoster
+          .filter((a) => a.isActive && a.gender === gender)
+          .sort((a, b) => compareByLastName(a.canonicalName, b.canonicalName));
+
+        if (activeSwimmers.length === 0) return;
+
+        blocks.push(`=== ${gender.toUpperCase()} ===`);
+        blocks.push('');
+
+        activeSwimmers.forEach((ath) => {
+          const swKey = normalizeSwimmerKey(ath.canonicalName);
+          const swRecords = historicalRecords.filter((r) => {
+            if (r.isOfficial === false || r.swimType === 'RELAY_TEAM' || r.swimType === 'RELAY_WIN') {
+              return false;
+            }
+            if (!r.eventKey || r.eventKey.endsWith('relay')) return false;
+            const m = resolveMasterAthlete(r.swimmerName);
+            return normalizeSwimmerKey(m ? m.canonicalName : r.swimmerName) === swKey;
+          });
+
+          const byEv = new Map();
+          swRecords.forEach((r) => {
+            if (!byEv.has(r.eventKey)) {
+              byEv.set(r.eventKey, {
+                eventKey: r.eventKey,
+                eventLabel: stripGenderPrefix(r.eventLabel || toTitleEventLabel(r.eventKey)),
+                careerBest: null,
+                seasonBest: null,
+              });
+            }
+            const entry = byEv.get(r.eventKey);
+            if (!entry.careerBest || r.seconds < entry.careerBest.seconds) {
+              entry.careerBest = r;
+            }
+            if (isInCurrentSeason(r)) {
+              if (!entry.seasonBest || r.seconds < entry.seasonBest.seconds) {
+                entry.seasonBest = r;
+              }
+            }
+          });
+
+          const canonicalOrderIdx = (evKey) => {
+            const idx = CANONICAL_EVENTS.findIndex((c) => c.toLowerCase() === evKey);
+            return idx >= 0 ? idx : 999;
+          };
+
+          const sortedEvents = Array.from(byEv.values())
+            .filter((e) => e.careerBest)
+            .sort(
+              (a, b) =>
+                canonicalOrderIdx(a.eventKey) - canonicalOrderIdx(b.eventKey) ||
+                a.eventLabel.localeCompare(b.eventLabel)
+            );
+
+          blocks.push(ath.canonicalName);
+          blocks.push(`\t${seasonShortLabel}\tCareer`);
+          if (sortedEvents.length === 0) {
+            blocks.push('No marks recorded\t-\t-');
+          } else {
+            sortedEvents.forEach((ev) => {
+              const seasonStr = formatBestCell(ev.seasonBest);
+              const isSameAsSeason = Boolean(
+                ev.seasonBest &&
+                  ev.careerBest &&
+                  (ev.seasonBest.id === ev.careerBest.id ||
+                    (Math.abs(ev.seasonBest.seconds - ev.careerBest.seconds) < 0.005 &&
+                      normalizeDateIso(ev.seasonBest.date) ===
+                        normalizeDateIso(ev.careerBest.date)))
+              );
+              const careerStr = isSameAsSeason ? 'Same' : formatBestCell(ev.careerBest);
+              blocks.push(`${ev.eventLabel}\t${seasonStr}\t${careerStr}`);
+            });
+          }
+          blocks.push('');
+        });
+      });
+
+      return blocks.join('\n').trim();
+    };
+
+    const totalWinsText = buildIndividualTotalWinsText();
+    const indWinsByDateText = buildIndividualWinsByDateText();
+    const totalRelayWinsText = buildTotalRelayWinsText();
+    const relayWinsByDateText = buildRelayWinsByDateText();
+    const multipleWinsText = buildMultipleWinsText();
+    const seasonCareerBestsText = buildSeasonCareerBestsText();
+
+    const allCombinedText = [
+      totalWinsText,
+      indWinsByDateText,
+      totalRelayWinsText,
+      relayWinsByDateText,
+      multipleWinsText,
+      seasonCareerBestsText,
+    ]
+      .filter(Boolean)
+      .join('\n\n----------------------------------------\n\n');
+
+    return {
+      seasonShortLabel: String(seasonShortLabel || ''),
+      totalWinsText: String(totalWinsText || ''),
+      indWinsByDateText: String(indWinsByDateText || ''),
+      totalRelayWinsText: String(totalRelayWinsText || ''),
+      relayWinsByDateText: String(relayWinsByDateText || ''),
+      multipleWinsText: String(multipleWinsText || ''),
+      seasonCareerBestsText: String(seasonCareerBestsText || ''),
+      allCombinedText: String(allCombinedText || ''),
+    };
+  }, [historicalRecords, masterRoster, currentSeasonInfo]);
+
+  const handleCopyInDesignBlock = (key, text) => {
+    navigator.clipboard.writeText(String(text || '')).then(() => {
+      setCopiedInDesignKey(key);
+      setTimeout(() => setCopiedInDesignKey(''), 2000);
+    });
+  };
+
   // Open Career Profile Modal for any swimmer name
   const openSwimmerProfile = (rawName, preferredEventKey = '') => {
     if (!rawName) return;
@@ -7628,20 +8081,6 @@ export default function App() {
       ),
     [masterRoster]
   );
-
-  const currentSeasonInfo = useMemo(() => {
-    const start = getCurrentSeasonStart();
-    const startYr = start.getFullYear();
-    const endShort = String(startYr + 1).slice(-2);
-    return {
-      start,
-      label: `${startYr}–${endShort}`,
-      isCurrentSeasonDate: (rawDate, dateObj = null) => {
-        const d = dateObj || parseFlexibleDate(rawDate);
-        return Boolean(d && d >= start);
-      },
-    };
-  }, []);
 
   // Live Running Dual-Meet Team Scores & Earlier-Event Finishes (Official .CL2 + 1-Tap Place Overrides)
   const liveMeetTracker = useMemo(() => {
@@ -16521,7 +16960,166 @@ export default function App() {
         {/* ==================================================================== */}
         {activeSection === 'postmeet' && (
           <div className="space-y-6">
-            {!parsedData ? (
+            {/* Section 5 Sub-Navigation Bar */}
+            <div className="bg-slate-900 text-white rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+              <div>
+                <h2 className="text-base sm:text-lg font-extrabold flex items-center gap-2">
+                  <Award className="w-5 h-5 text-emerald-400" />
+                  Post-Meet Tools &amp; Meet Notes Export
+                </h2>
+                <p className="text-xs text-slate-300 mt-0.5">
+                  Commit verified results, generate SID recaps, or copy tab-delimited tables for
+                  Adobe InDesign meet notes.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5 bg-slate-800 p-1 rounded-xl text-xs font-bold shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setPostMeetSubTab('meet')}
+                  className={`px-3.5 py-1.5 rounded-lg transition cursor-pointer ${
+                    postMeetSubTab === 'meet'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Meet Commit &amp; SID Recap
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPostMeetSubTab('indesign')}
+                  className={`px-3.5 py-1.5 rounded-lg transition cursor-pointer ${
+                    postMeetSubTab === 'indesign'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  InDesign Meet Notes ({inDesignReports.seasonShortLabel})
+                </button>
+              </div>
+            </div>
+
+            {postMeetSubTab === 'indesign' ? (
+              <div className="space-y-6">
+                {/* Master Header & Copy All Meet Notes Bar */}
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                      InDesign Meet Notes — Tab-Delimited Copy Export
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Formatted with single <code className="font-mono text-slate-700">\t</code>{' '}
+                      tabs, <code className="font-mono text-slate-700">First Last</code> names, and{' '}
+                      <code className="font-mono text-slate-700">M/D/YYYY</code> dates for direct
+                      paste into Adobe InDesign paragraph styles.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleCopyInDesignBlock('ALL', inDesignReports.allCombinedText)
+                    }
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold bg-slate-900 hover:bg-slate-800 text-white shadow-sm transition cursor-pointer shrink-0"
+                  >
+                    {copiedInDesignKey === 'ALL' ? (
+                      <>
+                        <Check className="w-4 h-4 text-emerald-400" />
+                        <span>Copied All Meet Notes!</span>
+                      </>
+                    ) : (
+                      <>
+                        <ClipboardCopy className="w-4 h-4 text-cyan-400" />
+                        <span>Copy All Meet Notes</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Season Wins Blocks Grid */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {[
+                    {
+                      key: 'TOTAL_WINS',
+                      title: '1. Total Wins (Individual Only — Men & Women)',
+                      subtitle: 'Swimmer \\t Total and Event \\t Total ordered highest to lowest',
+                      value: inDesignReports.totalWinsText,
+                      rows: 11,
+                    },
+                    {
+                      key: 'IND_BY_DATE',
+                      title: '2. Individual Wins by Date (Men & Women)',
+                      subtitle: 'Swimmer \\t Date \\t Event \\t Time',
+                      value: inDesignReports.indWinsByDateText,
+                      rows: 11,
+                    },
+                    {
+                      key: 'TOTAL_RELAY_WINS',
+                      title: '3. Total Relay Wins (Men & Women)',
+                      subtitle: 'Swimmer \\t Total and Event \\t Total ordered highest to lowest',
+                      value: inDesignReports.totalRelayWinsText,
+                      rows: 11,
+                    },
+                    {
+                      key: 'RELAY_BY_DATE',
+                      title: '4. Relay Wins by Date (Men & Women)',
+                      subtitle: 'Swimmers \\t Date \\t Event \\t Time',
+                      value: inDesignReports.relayWinsByDateText,
+                      rows: 11,
+                    },
+                    {
+                      key: 'MULTIPLE_WINS',
+                      title: '5. Multiple Wins (Combined — Double, Triple, Quad)',
+                      subtitle: 'Name \\t Total (Dates) across individual + relay wins on a meet date',
+                      value: inDesignReports.multipleWinsText,
+                      rows: 11,
+                    },
+                    {
+                      key: 'SEASON_CAREER_BESTS',
+                      title: `6. Season / Career Bests (${inDesignReports.seasonShortLabel} vs. Career)`,
+                      subtitle:
+                        'Active Men then Active Women • Header: First Last • Subhead: \\t2026-27\\tCareer • "Same" when SB = PB',
+                      value: inDesignReports.seasonCareerBestsText,
+                      rows: 11,
+                    },
+                  ].map((block) => (
+                    <div
+                      key={block.key}
+                      className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3 flex flex-col"
+                    >
+                      <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+                        <div>
+                          <h4 className="text-sm font-extrabold text-slate-900">{block.title}</h4>
+                          <p className="text-[11px] text-slate-500 mt-0.5">{block.subtitle}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyInDesignBlock(block.key, block.value)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer shrink-0"
+                        >
+                          {copiedInDesignKey === block.key ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Copied!</span>
+                            </>
+                          ) : (
+                            <>
+                              <ClipboardCopy className="w-3.5 h-3.5" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      <textarea
+                        readOnly
+                        value={block.value}
+                        rows={block.rows}
+                        className="w-full flex-1 p-3 text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl text-slate-800 whitespace-pre overflow-x-auto focus:outline-none"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : !parsedData ? (
               <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-3">
                 <p className="text-sm text-slate-600">
                   No active meet loaded yet. Upload a `.cl2` meet file or load the sample meet first.
