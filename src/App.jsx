@@ -7733,7 +7733,12 @@ export default function App() {
           if (datesByTier[tier].length > 0) {
             const sortedDates = datesByTier[tier]
               .sort((a, b) => a.localeCompare(b))
-              .map((d) => formatDisplayDateMDY(d));
+              .map((d) => {
+                const parsedD = parseFlexibleDate(d);
+                return parsedD
+                  ? `${parsedD.getMonth() + 1}/${parsedD.getDate()}`
+                  : formatDisplayDateMDY(d).replace(/\/\d{4}$/, '');
+              });
             buckets[tier].push({
               name,
               count: sortedDates.length,
@@ -7771,7 +7776,7 @@ export default function App() {
     // 6. SEASON / CAREER BESTS (All Active Men alphabetical, then All Active Women alphabetical)
     //    Header line: First Last
     //    Subhead line: \t2026-27\tCareer
-    //    Data rows: Event\tTime (Date) or -\tTime (Date) or Same
+    //    Data rows: Short Event (Free/Back/Breast/Fly/IM)\tTime (Date) or -\tTime (Date) or Same
     const buildSeasonCareerBestsText = () => {
       const blocks = [];
       const isSplitRow = (r) =>
@@ -7781,6 +7786,15 @@ export default function App() {
         String(r.place || '').toUpperCase() === 'R' ||
         String(r.place || '').toUpperCase() === 'LR';
 
+      const toShortInDesignEvent = (evLabel) =>
+        stripGenderPrefix(evLabel)
+          .replace(/\bFreestyle\b/gi, 'Free')
+          .replace(/\bBackstroke\b/gi, 'Back')
+          .replace(/\bBreaststroke\b/gi, 'Breast')
+          .replace(/\bButterfly\b/gi, 'Fly')
+          .replace(/\bIndividual Medley\b/gi, 'IM')
+          .trim();
+
       const formatBestCell = (rec) => {
         if (!rec) return '-';
         const tag = isSplitRow(rec) ? ' (S)' : isLeadOffRow(rec) ? ' (R)' : '';
@@ -7789,7 +7803,12 @@ export default function App() {
 
       ['Men', 'Women'].forEach((gender) => {
         const activeSwimmers = masterRoster
-          .filter((a) => a.isActive && a.gender === gender)
+          .filter(
+            (a) =>
+              a.isActive &&
+              a.gender === gender &&
+              !String(a.canonicalName || '').includes(',')
+          )
           .sort((a, b) => compareByLastName(a.canonicalName, b.canonicalName));
 
         if (activeSwimmers.length === 0) return;
@@ -7813,7 +7832,7 @@ export default function App() {
             if (!byEv.has(r.eventKey)) {
               byEv.set(r.eventKey, {
                 eventKey: r.eventKey,
-                eventLabel: stripGenderPrefix(r.eventLabel || toTitleEventLabel(r.eventKey)),
+                eventLabel: toShortInDesignEvent(r.eventLabel || toTitleEventLabel(r.eventKey)),
                 careerBest: null,
                 seasonBest: null,
               });
